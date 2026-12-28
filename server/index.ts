@@ -6,14 +6,16 @@ import { openDatabase } from './db/open.ts';
 const root = path.resolve(import.meta.dirname, '..');
 const webDir = path.join(root, 'dist/web');
 
+const dataDir = process.env.DATA_DIR ?? path.join(root, 'data');
 const db = openDatabase({
-  dataDir: process.env.DATA_DIR ?? path.join(root, 'data'),
+  dataDir,
   migrationsDir: path.join(root, 'drizzle'),
   log: console.log,
 });
 
 const app = buildApp({
   db,
+  dataDir,
   libraryFile: process.env.LIBRARY_FILE ?? path.join(root, 'library/devices.json'),
   webDir: fs.existsSync(webDir) ? webDir : undefined,
   allowedHosts: (process.env.ALLOWED_HOSTS ?? '').split(',').map((host) => host.trim().toLowerCase()).filter(Boolean),

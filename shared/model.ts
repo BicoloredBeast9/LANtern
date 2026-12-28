@@ -196,6 +196,11 @@ export interface ChangeResponse extends StateResponse {
   inverse: ChangeRequest['operations'];
 }
 
+export interface ImportResponse extends StateResponse {
+  /** File name of the backup that holds the replaced data. */
+  backup: string;
+}
+
 const portTemplateFields = {
   type: z.enum(PORT_TYPES),
   speed: z.enum(PORT_SPEEDS).nullable().default(null),

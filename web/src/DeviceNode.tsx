@@ -7,7 +7,7 @@ import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.
 import { selectDevice, useApp, type DeviceNode as DeviceNodeType } from './store.ts';
 
 export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<DeviceNodeType>) {
-  const { device, ports, sides, connected, vlans, addresses, problems } = data;
+  const { device, ports, sides, connected, vlans, addresses, problems, foundPorts } = data;
   const openPortId = useApp((state) => state.openPortId);
 
   // Moving a connection point does not resize the tile, so React Flow has to be told. Not on mount:
@@ -39,7 +39,7 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
             <li
               key={port.id}
               data-port={port.id}
-              className={port.id === openPortId ? 'open' : undefined}
+              className={[port.id === openPortId && 'open', foundPorts.includes(port.id) && 'found'].filter(Boolean).join(' ') || undefined}
               onClick={(event) => {
                 event.stopPropagation();
                 if (!(event.target as Element).closest('.react-flow__handle')) selectDevice(id, port.id);

@@ -15,7 +15,7 @@ let app: ReturnType<typeof buildApp>;
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'network-app-'));
   db = openDatabase({ dataDir: dir, migrationsDir: 'drizzle' });
-  app = buildApp({ db, libraryFile: 'library/devices.json' });
+  app = buildApp({ db, dataDir: dir, libraryFile: 'library/devices.json' });
 });
 
 afterEach(async () => {
@@ -210,6 +210,76 @@ describe('IP management', () => {
     expect(await message(insert('subnets', { id: 'x', cidr: '10.0.0.0', gateway: null, vlanId: null }))).toMatch('must look like');
     expect(await message(insert('pools', { id: 'x', subnetId: 'net', start: '192.168.88.9', end: '192.168.88.8', type: 'static' }))).toMatch('ends before');
     await change([ipOf('duplicate', '192.168.88.10'), ipOf('in-pool', '192.168.88.150')]);
+  });
+});
+
+describe('export and import', () => {
+  const exportFile = async () => (await app.inject('/api/export')).json();
+  const importFile = (payload: object) => app.inject({ method: 'POST', url: '/api/import', payload });
+  const backupDir = () => path.join(dir, 'backups');
+  const row = (table: string, values: Record<string, unknown>) => ({ op: 'insert', table, row: values }) as Operations[number];
+
+  beforeEach(async () => {
+    await change([
+      row('vlans', { id: 'v', vid: 10, name: 'Main', color: '#112233' }),
+      row('vlans', { id: 'v2', vid: 20, name: 'Guest', color: '#445566' }),
+      row('ssids', { id: 'w', name: 'Home', vlanId: 'v', band: '5 GHz' }),
+      row('subnets', { id: 's', cidr: '10.0.0.0/24', gateway: '10.0.0.1', vlanId: 'v' }),
+      row('pools', { id: 'p', subnetId: 's', start: '10.0.0.100', end: '10.0.0.200', type: 'dynamic' }),
+      ...device('a'), ...device('b'), port('a1', 'a'), port('b1', 'b'), port('aw', 'a', 'wifi'), port('bw', 'b', 'wifi'),
+      row('portTaggedVlans', { id: 't', portId: 'a1', vlanId: 'v2' }),
+      row('ssidAccessPoints', { id: 'ap', ssidId: 'w', deviceId: 'a' }),
+      row('ipAssignments', { id: 'i', deviceId: 'a', subnetId: 's', address: '10.0.0.2', type: 'static' }),
+      link('l', 'a1', 'b1', 'Cat6'), link('lw', 'aw', 'bw', null, 'w'),
+    ]);
+  });
+
+  test('an export restores every table after everything was deleted or changed', async () => {
+    const before = (await getState()).data;
+    for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0);
+    const file = await exportFile();
+
+    await change([{ op: 'delete', table: 'devices', id: 'a' }, { op: 'delete', table: 'vlans', id: 'v' }, ...device('new')]);
+    const { revision, data: replaced } = await getState();
+    const response = await importFile(file);
+    expect(response.statusCode, response.body).toBe(200);
+    expect((await getState())).toEqual({ revision: revision + 1, data: before });
+
+    const backup = new Database(path.join(backupDir(), response.json().backup), { readonly: true });
+    const names = backup.prepare('SELECT name FROM devices ORDER BY name').pluck().all();
+    backup.close();
+    expect(names).toEqual(replaced.devices.map((item) => item.name));
+  });
+
+  test('refuses files that are not valid, and keeps the data', async () => {
+    const before = await getState();
+    const file = await exportFile();
+    const withData = (changes: object) => ({ ...file, data: { ...file.data, ...changes } });
+    const cases: [object, RegExp][] = [
+      [{ hello: 'world' }, /not an export/],
+      [{ ...file, formatVersion: 99 }, /newer version/],
+      [withData({ devices: undefined }), /devices/],
+      [withData({ canvases: [] }), /canvases/],
+      [withData({ ssids: [{ ...file.data.ssids[0], password: 'secret' }] }), /password/],
+      [withData({ positions: [] }), /no position/],
+      [withData({ links: [...file.data.links, { ...file.data.links[0], id: 'l2' }] }), /already connected/],
+      [withData({ subnets: [] }), /missing data/],
+      [withData({ vlans: [...file.data.vlans, { ...file.data.vlans[0], vid: 30 }] }), /duplicates/],
+    ];
+    for (const [payload, message] of cases) {
+      const response = await importFile(payload);
+      expect(response.statusCode).toBe(422);
+      expect(response.json().message).toMatch(message);
+    }
+    expect(await getState()).toEqual(before);
+  });
+
+  test('does not import when the backup fails', async () => {
+    const file = await exportFile();
+    await change(device('c'));
+    fs.writeFileSync(backupDir(), 'in the way');
+    expect((await importFile(file)).statusCode).toBe(500);
+    expect((await getState()).data.devices).toHaveLength(3);
   });
 });
 

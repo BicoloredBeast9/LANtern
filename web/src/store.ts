@@ -1,13 +1,15 @@
 import type { Edge, Node } from '@xyflow/react';
 import { create } from 'zustand';
-import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, NetworkData, Operation, Port, StateResponse } from '../../shared/model.ts';
+import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, ImportResponse, NetworkData, Operation, Port, StateResponse } from '../../shared/model.ts';
 import { linksOfPorts, mediumOf, type Medium } from '../../shared/rules.ts';
 import { compareAssignments, findIpProblems } from '../../shared/ip.ts';
+import { searchDevices, type SearchHit } from '../../shared/search.ts';
 import { createVlanLookup, label, type PortVlans } from '../../shared/vlans.ts';
+import { createExport } from '../../shared/transfer.ts';
 import type { VlanAssignment } from './AssignVlanDialog.tsx';
 
 export type Side = 'left' | 'right';
-export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans>; addresses: string[]; problems: string[] }, 'device'>;
+export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans>; addresses: string[]; problems: string[]; foundPorts: string[] }, 'device'>;
 export type LinkEdge = Edge<{ medium: Medium; problems: string[] }>;
 
 type Operations = ChangeRequest['operations'];
@@ -38,6 +40,9 @@ interface AppState {
   addPortsTo: string | null;
   /** VLAN whose connections are highlighted. The others are dimmed. */
   vlanFilter: string | null;
+  /** Search text. Devices that match are highlighted on the canvas. */
+  search: string;
+  searchHits: SearchHit[];
   panel: Panel;
   /** Subnet that is opened in the IP panel. */
   openSubnetId: string | null;
@@ -64,6 +69,8 @@ export const useApp = create<AppState>(() => ({
   openPortId: null,
   addPortsTo: null,
   vlanFilter: null,
+  search: '',
+  searchHits: [],
   panel: 'devices',
   openSubnetId: null,
   openAssignmentId: null,
@@ -135,6 +142,8 @@ function syncGraph() {
   const vlanFilter = data.vlans.some((vlan) => vlan.id === get().vlanFilter) ? get().vlanFilter : null;
   const vlanLookup = createVlanLookup(data);
   const ipProblems = findIpProblems(data);
+  const searchHits = searchDevices(data, get().search);
+  const hitsById = new Map(searchHits.map((hit) => [hit.deviceId, hit]));
   const oldNodes = new Map(nodes.map((node) => [node.id, node]));
   const oldEdges = new Map(edges.map((edge) => [edge.id, edge]));
   const portsById = new Map(data.ports.map((port) => [port.id, port]));
@@ -166,6 +175,7 @@ function syncGraph() {
         ...old,
         id: device.id,
         type: 'device',
+        className: searchHits.length === 0 ? undefined : hitsById.has(device.id) ? 'search-hit' : 'dimmed',
         position: keepPosition ? old.position : { x: position.x, y: position.y },
         data: {
           device,
@@ -175,6 +185,7 @@ function syncGraph() {
           vlans: Object.fromEntries(ports.map((port) => [port.id, vlanLookup.ofPort(port)])),
           addresses: data.ipAssignments.filter((item) => item.deviceId === device.id).sort(compareAssignments).map((item) => item.address ?? 'DHCP'),
           problems: ipProblems.filter((problem) => problem.deviceIds.includes(device.id)).map((problem) => problem.message),
+          foundPorts: hitsById.get(device.id)?.portIds ?? [],
         },
       }];
     }),
@@ -197,13 +208,14 @@ function syncGraph() {
         targetHandle: b.id,
         // A curve between two ports on the same side would run flat along the tiles.
         type: sideOf.get(a.id) === sideOf.get(b.id) ? 'smoothstep' : 'default',
-        className: [`link-${medium}`, problems.length > 0 && 'has-problem', vlanFilter && !filtered && 'dimmed'].filter(Boolean).join(' '),
+        className: [`link-${medium}`, problems.length > 0 && 'has-problem', ((vlanFilter && !filtered) || searchHits.length > 0) && 'dimmed'].filter(Boolean).join(' '),
         style: color ? { stroke: color } : undefined,
         label: text || undefined,
         selected: oldEdges.get(link.id)?.selected ?? false,
         data: { medium, problems },
       };
     }),
+    searchHits,
     vlanFilter,
     openPortId: openPortId && portsById.has(openPortId) ? openPortId : null,
     addPortsTo: addPortsTo && data.devices.some((device) => device.id === addPortsTo) ? addPortsTo : null,
@@ -222,6 +234,11 @@ function syncGraph() {
 
 export function setVlanFilter(vlanId: string | null) {
   set({ vlanFilter: vlanId });
+  syncGraph();
+}
+
+export function setSearch(search: string) {
+  set({ search });
   syncGraph();
 }
 
@@ -277,6 +294,22 @@ export function commit(operations: Operation[]): Promise<boolean> {
     const inverse = await send(operations as Operations);
     if (inverse) set((state) => ({ undoStack: [...state.undoStack, inverse].slice(-200), redoStack: [] }));
     return inverse !== null;
+  });
+}
+
+/** Replaces all data. Resolves to the file name of the backup, or null if nothing was imported. */
+export function importData(data: NetworkData): Promise<string | null> {
+  return enqueue(async () => {
+    try {
+      const { backup, ...state } = await request<ImportResponse>('/api/import', createExport(data));
+      receive(state);
+      // Undo steps refer to data that is gone.
+      set({ undoStack: [], redoStack: [], error: null });
+      return backup;
+    } catch (error) {
+      set({ error: (error as Error).message });
+      return null;
+    }
   });
 }
 

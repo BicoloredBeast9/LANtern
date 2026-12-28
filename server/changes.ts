@@ -91,13 +91,30 @@ export function applyChanges(db: Db, request: ChangeRequest): ChangeResponse {
     return { ...state, inverse };
   });
 
+  return runChecked(run, 'This change refers to missing data or creates a duplicate.');
+}
+
+/** Replaces all data. The caller is responsible for making a backup first. */
+export function replaceAll(db: Db, data: NetworkData): StateResponse {
+  const run = db.$client.transaction((): StateResponse => {
+    db.$client.pragma('defer_foreign_keys = ON');
+    const { revision } = db.select().from(schema.meta).get()!;
+    for (const table of Object.keys(data) as (keyof NetworkData)[]) {
+      db.delete(schema[table]).run();
+      for (const row of data[table]) db.insert(schema[table]).values(row as never).run();
+    }
+    db.update(schema.meta).set({ revision: revision + 1 }).run();
+    return readState(db);
+  });
+  return runChecked(run, 'The file refers to missing data or contains duplicates.');
+}
+
+function runChecked<T>(run: { immediate: () => T }, constraintMessage: string): T {
   try {
     return run.immediate();
   } catch (error) {
     const code = (error as { code?: string }).code ?? (error as { cause?: { code?: string } }).cause?.code;
-    if (code?.startsWith('SQLITE_CONSTRAINT')) {
-      throw new ChangeError(422, 'This change refers to missing data or creates a duplicate.');
-    }
+    if (code?.startsWith('SQLITE_CONSTRAINT')) throw new ChangeError(422, constraintMessage);
     throw error;
   }
 }

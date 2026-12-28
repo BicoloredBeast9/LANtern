@@ -7,12 +7,19 @@ import { Canvas } from './Canvas.tsx';
 import { AddPortsDialog, ConfirmDialog, WarningsDialog } from './dialogs.tsx';
 import { Icon } from './icons.tsx';
 import { Inspector } from './Inspector.tsx';
+import { Search } from './Search.tsx';
 import { SidePanel } from './SidePanel.tsx';
 import { load, redo, refresh, requestDelete, undo, useApp } from './store.ts';
+import { Transfer } from './Transfer.tsx';
 import './styles.css';
 
 function handleShortcut(event: KeyboardEvent) {
   const target = event.target as Element;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    document.querySelector<HTMLInputElement>('#search')?.select();
+    return;
+  }
   if (target.closest('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey || event.metaKey) {
@@ -45,6 +52,8 @@ function Toolbar() {
           <Icon name="warning" size={16} /> {warnings} {warnings === 1 ? 'warning' : 'warnings'}
         </button>
       )}
+      <Search />
+      <Transfer />
       {showWarnings && <WarningsDialog onClose={() => setShowWarnings(false)} />}
     </header>
   );

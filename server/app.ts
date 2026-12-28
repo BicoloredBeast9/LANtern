@@ -2,13 +2,16 @@ import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import fs from 'node:fs';
 import net from 'node:net';
+import path from 'node:path';
 import { z } from 'zod';
-import { changeRequestSchema, parseLibrary } from '../shared/model.ts';
-import { applyChanges, ChangeError, readState } from './changes.ts';
-import type { Db } from './db/open.ts';
+import { changeRequestSchema, parseLibrary, type ImportResponse, type NetworkData } from '../shared/model.ts';
+import { createExport, parseExport } from '../shared/transfer.ts';
+import { applyChanges, ChangeError, readState, replaceAll } from './changes.ts';
+import { createBackup, type Db } from './db/open.ts';
 
 interface AppOptions {
   db: Db;
+  dataDir: string;
   libraryFile: string;
   webDir?: string;
   allowedHosts?: string[];
@@ -35,7 +38,7 @@ export function isLocalHost(host: string | undefined, allowedHosts: string[] = [
   );
 }
 
-export function buildApp({ db, libraryFile, webDir, allowedHosts, logger = false }: AppOptions) {
+export function buildApp({ db, dataDir, libraryFile, webDir, allowedHosts, logger = false }: AppOptions) {
   const app = Fastify({ logger, bodyLimit: 5 * 1024 * 1024 });
 
   app.addHook('onRequest', async (request, reply) => {
@@ -67,6 +70,25 @@ export function buildApp({ db, libraryFile, webDir, allowedHosts, logger = false
     const parsed = changeRequestSchema.safeParse(request.body);
     if (!parsed.success) throw new ChangeError(400, 'The request is not valid.');
     return applyChanges(db, parsed.data);
+  });
+
+  app.get('/api/export', async (_request, reply) => {
+    const file = createExport(readState(db).data);
+    return reply
+      .header('Content-Disposition', `attachment; filename="network-${file.exportedAt.slice(0, 10)}.json"`)
+      .type('application/json')
+      .send(JSON.stringify(file, null, 2));
+  });
+
+  app.post('/api/import', { bodyLimit: 25 * 1024 * 1024 }, async (request): Promise<ImportResponse> => {
+    let data: NetworkData;
+    try {
+      data = parseExport(request.body);
+    } catch (error) {
+      throw new ChangeError(422, (error as Error).message);
+    }
+    const backup = createBackup(db.$client, dataDir);
+    return { ...replaceAll(db, data), backup: path.basename(backup) };
   });
 
   // Read on every request, so edits to the file only need a page reload.

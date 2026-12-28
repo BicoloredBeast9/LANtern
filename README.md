@@ -3,8 +3,8 @@
 A self-hosted canvas to draw and document your home network. You enter everything by hand: the app
 does not scan your network or talk to your devices.
 
-Available now: device library, ports, connections, VLANs, SSIDs, IP management and undo/redo. Search and
-JSON export/import are planned.
+It has a device library, ports and connections, VLANs, SSIDs, IP management, search, undo and redo, and
+JSON export and import.
 
 ## Install
 
@@ -59,6 +59,16 @@ This replaces the current data.
 
 4. Start the app with `docker compose up -d --build`.
 
+## Export and import
+
+- **Export** downloads all data as one readable JSON file.
+- **Import** replaces all data with such a file. The app checks the file first and writes a backup to
+  `/data/backups` before it changes anything. Undo cannot revert an import; restore that backup instead.
+
+Use an export to move to another machine or to keep a copy outside Docker. Backups on the server are only
+made before a database change and before an import, so export now and then. Anyone who has the file can
+read your network layout.
+
 ## Add a device to the library
 
 Edit `library/devices.json` and reload the page. A port is either a single port with a `name`, or a
@@ -82,6 +92,12 @@ numbered range:
 - `poe` (optional): `none`, `in`, `out`, `in/out`
 
 Devices that are already on the canvas do not change.
+
+## Search
+
+Type part of a name, IP address or MAC address in the search box (Ctrl+K). Matching devices are highlighted
+and the others are dimmed. Enter goes to the next result, Shift+Enter to the previous one and Escape clears
+the search. MAC addresses can be typed in any notation.
 
 ## VLANs and Wi-Fi
 
@@ -111,4 +127,5 @@ Devices that are already on the canvas do not change.
 
 With Node 24 or newer: `npm install`, then run `npm run dev:server` and `npm run dev:web` in two
 terminals. `npm test` runs the tests and `npm run typecheck` checks the types. After changing
-`server/db/schema.ts`, run `npm run db:generate` to create a migration.
+`server/db/schema.ts`, run `npm run db:generate` to create a migration. Also raise `FORMAT_VERSION` in
+`shared/transfer.ts` and convert older export files there.

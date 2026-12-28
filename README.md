@@ -3,7 +3,7 @@
 A self-hosted canvas to draw and document your home network. You enter everything by hand: the app
 does not scan your network or talk to your devices.
 
-Available now: device library, ports, connections and undo/redo. VLANs, IP management, search and
+Available now: device library, ports, connections, VLANs, SSIDs and undo/redo. IP management, search and
 JSON export/import are planned.
 
 ## Install
@@ -82,6 +82,16 @@ numbered range:
 - `poe` (optional): `none`, `in`, `out`, `in/out`
 
 Devices that are already on the canvas do not change.
+
+## VLANs and Wi-Fi
+
+- Add VLANs on the **VLANs** tab. The filter button highlights the connections that carry a VLAN.
+- Assign them per port: select a port on the canvas and choose its untagged and tagged VLANs.
+- Add SSIDs on the **Wi-Fi** tab, with their VLAN and the access points that broadcast them. Then select a
+  Wi-Fi connection to choose its SSID. Wi-Fi passwords are not stored.
+- A connection has the colour of its untagged VLAN, or of its tagged VLAN if it carries only that one.
+- You get a warning when the VLANs on both ends differ. A port without any VLAN counts as "not filled in"
+  and gives no warning.
 
 ## Development
 

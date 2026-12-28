@@ -1,4 +1,5 @@
 import { asc, eq } from 'drizzle-orm';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { rowSchemas, type ChangeRequest, type ChangeResponse, type EditableTable, type NetworkData, type StateResponse } from '../shared/model.ts';
 import { findRuleViolation } from '../shared/rules.ts';
 import type { Db } from './db/open.ts';
@@ -15,6 +16,29 @@ export class ChangeError extends Error {
 type Row = Record<string, unknown> & { id: string };
 type Operations = ChangeRequest['operations'];
 
+/** What happens to rows that refer to a deleted row. */
+const references: Partial<Record<EditableTable, { table: EditableTable; field: string; onDelete: 'delete' | 'clear' }[]>> = {
+  devices: [
+    { table: 'ports', field: 'deviceId', onDelete: 'delete' },
+    { table: 'positions', field: 'deviceId', onDelete: 'delete' },
+    { table: 'ssidAccessPoints', field: 'deviceId', onDelete: 'delete' },
+  ],
+  ports: [
+    { table: 'links', field: 'portAId', onDelete: 'delete' },
+    { table: 'links', field: 'portBId', onDelete: 'delete' },
+    { table: 'portTaggedVlans', field: 'portId', onDelete: 'delete' },
+  ],
+  vlans: [
+    { table: 'ports', field: 'untaggedVlanId', onDelete: 'clear' },
+    { table: 'portTaggedVlans', field: 'vlanId', onDelete: 'delete' },
+    { table: 'ssids', field: 'vlanId', onDelete: 'clear' },
+  ],
+  ssids: [
+    { table: 'links', field: 'ssidId', onDelete: 'clear' },
+    { table: 'ssidAccessPoints', field: 'ssidId', onDelete: 'delete' },
+  ],
+};
+
 export function readState(db: Db): StateResponse {
   return {
     revision: db.select().from(schema.meta).get()!.revision,
@@ -24,6 +48,10 @@ export function readState(db: Db): StateResponse {
       positions: db.select().from(schema.positions).all(),
       ports: db.select().from(schema.ports).orderBy(asc(schema.ports.sortOrder), asc(schema.ports.name)).all(),
       links: db.select().from(schema.links).all(),
+      vlans: db.select().from(schema.vlans).orderBy(asc(schema.vlans.vid)).all(),
+      portTaggedVlans: db.select().from(schema.portTaggedVlans).all(),
+      ssids: db.select().from(schema.ssids).orderBy(asc(schema.ssids.name)).all(),
+      ssidAccessPoints: db.select().from(schema.ssidAccessPoints).all(),
     } as NetworkData,
   };
 }
@@ -90,7 +118,7 @@ function updateRow(db: Db, table: EditableTable, id: string, changes: Record<str
   inverse.unshift({ op: 'update', table, id, changes: previous });
 }
 
-/** Also deletes what depends on the row, so that the inverse can restore all of it. */
+/** Also deletes or clears what refers to the row, so that the inverse can restore all of it. */
 function deleteRow(db: Db, table: EditableTable, id: string, inverse: Operations, deleted: Set<string>) {
   const key = `${table}:${id}`;
   if (deleted.has(key)) return;
@@ -98,19 +126,12 @@ function deleteRow(db: Db, table: EditableTable, id: string, inverse: Operations
   if (!row) throw new ChangeError(404, 'This item no longer exists.');
   deleted.add(key);
 
-  if (table === 'devices') {
-    for (const port of db.select().from(schema.ports).where(eq(schema.ports.deviceId, id)).all()) {
-      deleteRow(db, 'ports', port.id, inverse, deleted);
-    }
-    for (const position of db.select().from(schema.positions).where(eq(schema.positions.deviceId, id)).all()) {
-      deleteRow(db, 'positions', position.id, inverse, deleted);
-    }
-  }
-  if (table === 'ports') {
-    for (const column of [schema.links.portAId, schema.links.portBId]) {
-      for (const link of db.select().from(schema.links).where(eq(column, id)).all()) {
-        deleteRow(db, 'links', link.id, inverse, deleted);
-      }
+  for (const reference of references[table] ?? []) {
+    const { table: child, field, onDelete } = reference;
+    const column = (schema[child] as unknown as Record<string, SQLiteColumn>)[field]!;
+    for (const { id: childId } of db.select({ id: schema[child].id }).from(schema[child]).where(eq(column, id)).all()) {
+      if (onDelete === 'delete') deleteRow(db, child, childId, inverse, deleted);
+      else updateRow(db, child, childId, { [field]: null }, inverse);
     }
   }
 

@@ -16,8 +16,7 @@ export function Library() {
   }
 
   return (
-    <aside className="library" aria-label="Device library">
-      <h2>Devices</h2>
+    <div className="library">
       <p className="hint">Click to add, or drag onto the canvas.</p>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <ul>
@@ -41,6 +40,6 @@ export function Library() {
           </li>
         ))}
       </ul>
-    </aside>
+    </div>
   );
 }

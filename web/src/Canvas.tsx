@@ -36,7 +36,7 @@ export function Canvas() {
 
   function connect({ sourceHandle, targetHandle }: Connection) {
     if (!sourceHandle || !targetHandle) return;
-    void commit([{ op: 'insert', table: 'links', row: { id: newId(), portAId: sourceHandle, portBId: targetHandle, cableType: null } }]);
+    void commit([{ op: 'insert', table: 'links', row: { id: newId(), portAId: sourceHandle, portBId: targetHandle, cableType: null, ssidId: null } }]);
   }
 
   function drop(event: DragEvent) {

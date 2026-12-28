@@ -7,6 +7,7 @@ export const PORT_TYPES = ['RJ45', 'SFP', 'wifi', 'virtual', 'other'] as const;
 export const PORT_SPEEDS = ['10M', '100M', '1G', '2.5G', '5G', '10G', '25G', '40G', '100G'] as const;
 export const POE_MODES = ['none', 'in', 'out', 'in/out'] as const;
 export const CABLE_TYPES = ['Cat5e', 'Cat6', 'Cat6a', 'Cat7', 'Cat8', 'Fiber', 'DAC', 'Other'] as const;
+export const WIFI_BANDS = ['2.4 GHz', '5 GHz', '2.4 + 5 GHz'] as const;
 
 export type DeviceType = (typeof DEVICE_TYPES)[number];
 export type PortType = (typeof PORT_TYPES)[number];
@@ -47,19 +48,43 @@ export const portSchema = z.strictObject({
   mac,
   notes,
   sortOrder: z.number().int().min(0),
+  untaggedVlanId: id.nullable(),
 });
 export const linkSchema = z.strictObject({
   id,
   portAId: id,
   portBId: id,
   cableType: z.enum(CABLE_TYPES).nullable(),
+  /** Which SSID a Wi-Fi connection uses. */
+  ssidId: id.nullable(),
 });
+export const vlanSchema = z.strictObject({
+  id,
+  vid: z.number({ error: 'The VLAN ID must be a number from 1 to 4094' })
+    .int('The VLAN ID must be a whole number')
+    .min(1, 'The VLAN ID must be a number from 1 to 4094')
+    .max(4094, 'The VLAN ID must be a number from 1 to 4094'),
+  name,
+  color: z.string().regex(/^#[0-9a-f]{6}$/i, 'The colour must look like #1a2b3c'),
+});
+export const portTaggedVlanSchema = z.strictObject({ id, portId: id, vlanId: id });
+export const ssidSchema = z.strictObject({
+  id,
+  name: z.string().min(1, 'Name is required').max(32, 'An SSID has at most 32 characters'),
+  vlanId: id.nullable(),
+  band: z.enum(WIFI_BANDS),
+});
+export const ssidAccessPointSchema = z.strictObject({ id, ssidId: id, deviceId: id });
 
 export type Canvas = z.infer<typeof canvasSchema>;
 export type Device = z.infer<typeof deviceSchema>;
 export type Position = z.infer<typeof positionSchema>;
 export type Port = z.infer<typeof portSchema>;
 export type Link = z.infer<typeof linkSchema>;
+export type Vlan = z.infer<typeof vlanSchema>;
+export type PortTaggedVlan = z.infer<typeof portTaggedVlanSchema>;
+export type Ssid = z.infer<typeof ssidSchema>;
+export type SsidAccessPoint = z.infer<typeof ssidAccessPointSchema>;
 
 export interface NetworkData {
   canvases: Canvas[];
@@ -67,6 +92,10 @@ export interface NetworkData {
   positions: Position[];
   ports: Port[];
   links: Link[];
+  vlans: Vlan[];
+  portTaggedVlans: PortTaggedVlan[];
+  ssids: Ssid[];
+  ssidAccessPoints: SsidAccessPoint[];
 }
 
 export interface StateResponse {
@@ -80,6 +109,10 @@ export const rowSchemas = {
   positions: positionSchema,
   ports: portSchema,
   links: linkSchema,
+  vlans: vlanSchema,
+  portTaggedVlans: portTaggedVlanSchema,
+  ssids: ssidSchema,
+  ssidAccessPoints: ssidAccessPointSchema,
 } as const;
 
 export type EditableTable = keyof typeof rowSchemas;
@@ -89,6 +122,10 @@ export interface TableRows {
   positions: Position;
   ports: Port;
   links: Link;
+  vlans: Vlan;
+  portTaggedVlans: PortTaggedVlan;
+  ssids: Ssid;
+  ssidAccessPoints: SsidAccessPoint;
 }
 
 export type Operation = {
@@ -98,7 +135,7 @@ export type Operation = {
     | { op: 'delete'; table: T; id: string };
 }[EditableTable];
 
-const tableSchema = z.enum(['devices', 'positions', 'ports', 'links']);
+const tableSchema = z.enum(Object.keys(rowSchemas) as [EditableTable, ...EditableTable[]]);
 
 /** Only checks the envelope. Rows are checked against rowSchemas when they are applied. */
 export const changeRequestSchema = z.strictObject({

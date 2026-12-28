@@ -1,5 +1,7 @@
 import type { NetworkData, Port, PortType } from './model.ts';
 
+const WIFI_PORT_VLAN = 'Wi-Fi ports get their VLANs from the SSIDs, not from the port.';
+
 export type Medium = 'cable' | 'wifi' | 'virtual';
 
 export function mediumOf(type: PortType): Medium {
@@ -47,6 +49,20 @@ export function findRuleViolation(data: NetworkData): string | null {
     names.add(key);
   }
 
+  const vids = new Set<number>();
+  for (const { vid } of data.vlans) {
+    if (vids.has(vid)) return `VLAN ${vid} already exists.`;
+    vids.add(vid);
+  }
+  for (const port of data.ports) {
+    if (port.type === 'wifi' && port.untaggedVlanId) return WIFI_PORT_VLAN;
+  }
+  for (const { portId, vlanId } of data.portTaggedVlans) {
+    const port = portsById.get(portId);
+    if (port?.type === 'wifi') return WIFI_PORT_VLAN;
+    if (port?.untaggedVlanId === vlanId) return `A VLAN cannot be both tagged and untagged on ${port.name}.`;
+  }
+
   const cabled = new Set<string>();
   const pairs = new Set<string>();
   for (const link of data.links) {
@@ -60,8 +76,10 @@ export function findRuleViolation(data: NetworkData): string | null {
     pairs.add(pair);
     if (mediumOf(a.type) !== 'cable') {
       if (link.cableType !== null) return 'Only physical connections can have a cable type.';
+      if (link.ssidId !== null && a.type !== 'wifi') return 'Only Wi-Fi connections can have an SSID.';
       continue;
     }
+    if (link.ssidId !== null) return 'Only Wi-Fi connections can have an SSID.';
     for (const port of [a, b]) {
       if (cabled.has(port.id)) return `${port.name} already has a cable.`;
       cabled.add(port.id);

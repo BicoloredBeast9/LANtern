@@ -3,9 +3,10 @@ import {
   type Device, type NetworkData, type Operation, type Port,
 } from '../../shared/model.ts';
 import { linksOfPorts, mediumOf } from '../../shared/rules.ts';
-import { SelectField, TextField } from './fields.tsx';
+import { createVlanLookup } from '../../shared/vlans.ts';
+import { CheckboxList, SelectField, TextField, VlanSelect } from './fields.tsx';
 import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
-import { commit, describeLink, requestDelete, useApp } from './store.ts';
+import { commit, describeLink, newId, requestDelete, useApp } from './store.ts';
 
 export function Inspector() {
   const data = useApp((state) => state.data)!;
@@ -25,7 +26,7 @@ export function Inspector() {
       ) : deviceIds.length + linkIds.length > 0 ? (
         <>
           <h2>{deviceIds.length + linkIds.length} items selected</h2>
-          <button type="button" className="danger" onClick={() => requestDelete({ deviceIds, linkIds })}>Delete selection</button>
+          <button type="button" className="danger" onClick={() => requestDelete({ devices: deviceIds, links: linkIds })}>Delete selection</button>
         </>
       ) : (
         <>
@@ -82,7 +83,7 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
         })}
       </ul>
 
-      <button type="button" className="danger" onClick={() => requestDelete({ deviceIds: [device.id] })}>Delete device</button>
+      <button type="button" className="danger" onClick={() => requestDelete({ devices: [device.id] })}>Delete device</button>
     </>
   );
 }
@@ -91,16 +92,49 @@ function PortForm({ port, data }: { port: Port; data: NetworkData }) {
   const links = linksOfPorts(data, [port.id]);
   const update = (changes: Partial<Omit<Port, 'id'>>) => commit([{ op: 'update', table: 'ports', id: port.id, changes }]);
   const isCable = mediumOf(port.type) === 'cable';
+  const taggedRows = new Map(data.portTaggedVlans.filter((item) => item.portId === port.id).map((item) => [item.vlanId, item.id]));
+  const untag = (vlanIds: Iterable<string>) => [...vlanIds].filter((id) => taggedRows.has(id))
+    .map((id): Operation => ({ op: 'delete', table: 'portTaggedVlans', id: taggedRows.get(id)! }));
+
+  function changeType(type: Port['type']) {
+    const changes: Partial<Omit<Port, 'id'>> = { type };
+    if (mediumOf(type) !== 'cable') changes.poe = 'none';
+    if (type === 'wifi') changes.untaggedVlanId = null;
+    void commit([...(type === 'wifi' ? untag(taggedRows.keys()) : []), { op: 'update', table: 'ports', id: port.id, changes }]);
+  }
 
   return (
     <div className="port-form">
       <TextField label="Name" value={port.name} required maxLength={100} onCommit={(name) => update({ name })} />
       <div className="columns">
         <SelectField label="Type" value={port.type} options={PORT_TYPES} labels={PORT_TYPE_LABELS}
-          onChange={(type) => type && void update(mediumOf(type) === 'cable' ? { type } : { type, poe: 'none' })} />
+          onChange={(type) => type && changeType(type)} />
         <SelectField label="Speed" value={port.speed} options={PORT_SPEEDS} emptyLabel="Not set" onChange={(speed) => void update({ speed })} />
       </div>
       {isCable && <SelectField label="PoE" value={port.poe} options={POE_MODES} labels={POE_LABELS} onChange={(poe) => poe && void update({ poe })} />}
+      {port.type === 'wifi' ? (
+        <p className="hint">Wi-Fi ports get their VLANs from the SSIDs, on the Wi-Fi tab.</p>
+      ) : data.vlans.length === 0 ? (
+        <p className="hint">Add VLANs on the VLANs tab to assign them to this port.</p>
+      ) : (
+        <>
+          <VlanSelect label="Untagged VLAN" vlans={data.vlans} value={port.untaggedVlanId}
+            onChange={(untaggedVlanId) => void commit([
+              ...untag(untaggedVlanId ? [untaggedVlanId] : []),
+              { op: 'update', table: 'ports', id: port.id, changes: { untaggedVlanId } },
+            ])} />
+          <CheckboxList
+            label="Tagged VLANs"
+            empty="All VLANs are in use as untagged VLAN."
+            items={data.vlans.filter((vlan) => vlan.id !== port.untaggedVlanId).map((vlan) => (
+              { id: vlan.id, label: `${vlan.vid} ${vlan.name}`, color: vlan.color, checked: taggedRows.has(vlan.id) }
+            ))}
+            onToggle={(vlanId, checked) => void commit(checked
+              ? [{ op: 'insert', table: 'portTaggedVlans', row: { id: newId(), portId: port.id, vlanId } }]
+              : untag([vlanId]))}
+          />
+        </>
+      )}
       <TextField
         label="MAC address"
         value={port.mac ?? ''}
@@ -124,20 +158,26 @@ function PortForm({ port, data }: { port: Port; data: NetworkData }) {
             {links.map((link) => (
               <li key={link.id}>
                 <span>{describeLink(data, link.id)}</span>
-                <button type="button" className="icon-button" aria-label={`Remove connection ${describeLink(data, link.id)}`} onClick={() => requestDelete({ linkIds: [link.id] })}><Icon name="close" size={14} /></button>
+                <button type="button" className="icon-button" aria-label={`Remove connection ${describeLink(data, link.id)}`} onClick={() => requestDelete({ links: [link.id] })}><Icon name="close" size={14} /></button>
               </li>
             ))}
           </ul>
         </div>
       )}
-      <button type="button" className="danger" onClick={() => requestDelete({ portIds: [port.id] })}>Delete port</button>
+      <button type="button" className="danger" onClick={() => requestDelete({ ports: [port.id] })}>Delete port</button>
     </div>
   );
 }
 
 function LinkPanel({ linkId, data }: { linkId: string; data: NetworkData }) {
   const link = data.links.find((item) => item.id === linkId)!;
-  const medium = mediumOf(data.ports.find((port) => port.id === link.portAId)!.type);
+  const ends = data.ports.filter((port) => port.id === link.portAId || port.id === link.portBId);
+  const medium = mediumOf(ends[0]!.type);
+  const { untagged, tagged, problems } = createVlanLookup(data).ofLink(link);
+  const vlans = untagged ? [untagged, ...tagged] : tagged;
+  // Offer what these devices broadcast, and keep showing the current choice if that changed.
+  const ssids = data.ssids.filter((ssid) => ssid.id === link.ssidId || data.ssidAccessPoints.some(
+    (item) => item.ssidId === ssid.id && ends.some((port) => port.deviceId === item.deviceId)));
   return (
     <>
       <h2>Connection</h2>
@@ -145,10 +185,32 @@ function LinkPanel({ linkId, data }: { linkId: string; data: NetworkData }) {
       {medium === 'cable' ? (
         <SelectField label="Cable type" value={link.cableType} options={CABLE_TYPES} emptyLabel="Not set"
           onChange={(cableType) => void commit([{ op: 'update', table: 'links', id: linkId, changes: { cableType } }])} />
+      ) : medium === 'wifi' ? (
+        <>
+          <SelectField label="SSID" value={link.ssidId} options={ssids.map((ssid) => ssid.id)} emptyLabel="Not set"
+            labels={Object.fromEntries(ssids.map((ssid) => [ssid.id, ssid.name]))}
+            onChange={(ssidId) => void commit([{ op: 'update', table: 'links', id: linkId, changes: { ssidId } }])} />
+          {ssids.length === 0 && <p className="hint">Neither device broadcasts an SSID yet. Set that on the Wi-Fi tab.</p>}
+        </>
       ) : (
-        <p className="hint">{medium === 'wifi' ? 'Wi-Fi connection' : 'Virtual connection'}, so there is no cable type.</p>
+        <p className="hint">Virtual connections have no cable type.</p>
       )}
-      <button type="button" className="danger" onClick={() => requestDelete({ linkIds: [linkId] })}>Delete connection</button>
+      {problems.length > 0 && (
+        <div className="warning" role="status">
+          {problems.map((problem) => <p key={problem}>{problem}</p>)}
+        </div>
+      )}
+      {vlans.length > 0 && (
+        <div className="field">
+          <span className="label">VLANs</span>
+          <ul>
+            {vlans.map((vlan) => (
+              <li key={vlan.id}><i className="swatch" style={{ background: vlan.color }} />{vlan.vid} {vlan.name} <small className="hint">{vlan === untagged ? 'untagged' : 'tagged'}</small></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <button type="button" className="danger" onClick={() => requestDelete({ links: [linkId] })}>Delete connection</button>
     </>
   );
 }

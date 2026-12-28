@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { Vlan } from '../../shared/model.ts';
 
 export function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId();
@@ -80,5 +81,52 @@ export function SelectField<T extends string>({ label, value, options, labels, e
         </select>
       )}
     </Field>
+  );
+}
+
+export function VlanSelect({ label, vlans, value, onChange }: { label: string; vlans: Vlan[]; value: string | null; onChange: (id: string | null) => void }) {
+  return (
+    <SelectField label={label} value={value} options={vlans.map((vlan) => vlan.id)} emptyLabel="None"
+      labels={Object.fromEntries(vlans.map((vlan) => [vlan.id, `${vlan.vid} ${vlan.name}`]))} onChange={onChange} />
+  );
+}
+
+/** Saves once when the colour picker closes. React's own onChange fires for every step while dragging. */
+export function ColorField({ label, value, onCommit }: { label: string; value: string; onCommit: (value: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const commitRef = useRef(onCommit);
+  useEffect(() => {
+    commitRef.current = onCommit;
+    if (ref.current) ref.current.value = value;
+  });
+  useEffect(() => {
+    const input = ref.current!;
+    const save = () => commitRef.current(input.value);
+    input.addEventListener('change', save);
+    return () => input.removeEventListener('change', save);
+  }, []);
+  return <Field label={label}>{(id) => <input ref={ref} id={id} type="color" defaultValue={value} />}</Field>;
+}
+
+interface CheckboxListProps {
+  label: string;
+  empty: string;
+  items: { id: string; label: string; checked: boolean; color?: string }[];
+  onToggle: (id: string, checked: boolean) => void;
+}
+
+export function CheckboxList({ label, empty, items, onToggle }: CheckboxListProps) {
+  return (
+    <fieldset className="checkboxes">
+      <legend>{label}</legend>
+      {items.length === 0 && <p className="hint">{empty}</p>}
+      {items.map((item) => (
+        <label key={item.id}>
+          <input type="checkbox" checked={item.checked} onChange={(event) => onToggle(item.id, event.target.checked)} />
+          {item.color && <i className="swatch" style={{ background: item.color }} />}
+          <span>{item.label}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }

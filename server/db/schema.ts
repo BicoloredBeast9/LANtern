@@ -29,6 +29,13 @@ export const positions = sqliteTable(
   (table) => [uniqueIndex('positions_canvas_device').on(table.canvasId, table.deviceId)],
 );
 
+export const vlans = sqliteTable('vlans', {
+  id: text().primaryKey(),
+  vid: integer().notNull(),
+  name: text().notNull(),
+  color: text().notNull(),
+});
+
 export const ports = sqliteTable(
   'ports',
   {
@@ -41,6 +48,7 @@ export const ports = sqliteTable(
     mac: text(),
     notes: text().notNull(),
     sortOrder: integer('sort_order').notNull(),
+    untaggedVlanId: text('untagged_vlan_id').references(() => vlans.id),
   },
   (table) => [index('ports_device').on(table.deviceId)],
 );
@@ -52,6 +60,34 @@ export const links = sqliteTable(
     portAId: text('port_a_id').notNull().references(() => ports.id),
     portBId: text('port_b_id').notNull().references(() => ports.id),
     cableType: text('cable_type'),
+    ssidId: text('ssid_id').references(() => ssids.id),
   },
   (table) => [index('links_port_a').on(table.portAId), index('links_port_b').on(table.portBId)],
+);
+
+export const portTaggedVlans = sqliteTable(
+  'port_tagged_vlans',
+  {
+    id: text().primaryKey(),
+    portId: text('port_id').notNull().references(() => ports.id),
+    vlanId: text('vlan_id').notNull().references(() => vlans.id),
+  },
+  (table) => [uniqueIndex('port_tagged_vlans_port_vlan').on(table.portId, table.vlanId)],
+);
+
+export const ssids = sqliteTable('ssids', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  vlanId: text('vlan_id').references(() => vlans.id),
+  band: text().notNull(),
+});
+
+export const ssidAccessPoints = sqliteTable(
+  'ssid_access_points',
+  {
+    id: text().primaryKey(),
+    ssidId: text('ssid_id').notNull().references(() => ssids.id),
+    deviceId: text('device_id').notNull().references(() => devices.id),
+  },
+  (table) => [uniqueIndex('ssid_access_points_ssid_device').on(table.ssidId, table.deviceId)],
 );

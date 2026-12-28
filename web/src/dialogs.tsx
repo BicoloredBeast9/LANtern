@@ -1,9 +1,10 @@
+import { useReactFlow } from '@xyflow/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { POE_MODES, PORT_SPEEDS, PORT_TYPES, type Operation, type Port, type PortType } from '../../shared/model.ts';
 import { mediumOf, nextStartNumber } from '../../shared/rules.ts';
 import { Field, SelectField } from './fields.tsx';
 import { POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
-import { commit, newId, useApp } from './store.ts';
+import { commit, describeLink, newId, selectLink, useApp, type LinkEdge } from './store.ts';
 
 const MAX_PORTS = 128;
 
@@ -25,7 +26,7 @@ export function ConfirmDialog() {
   const { title, details, action, onConfirm } = confirmation;
   return (
     <Dialog title={title} onClose={close}>
-      <p>{details.length === 1 ? 'This connection will be deleted too:' : `These ${details.length} connections will be deleted too:`}</p>
+      <p>This also affects:</p>
       <ul className="details">{details.map((detail) => <li key={detail}>{detail}</li>)}</ul>
       <div className="actions">
         <button type="button" autoFocus onClick={close}>Cancel</button>
@@ -80,7 +81,7 @@ function AddPortsForm({ deviceId }: { deviceId: string }) {
     const saved = await commit(newNames.map((name, i): Operation => ({
       op: 'insert',
       table: 'ports',
-      row: { id: newId(), deviceId, name, type, speed, poe: mediumOf(type) === 'cable' ? poe : 'none', mac: null, notes: '', sortOrder: first + i },
+      row: { id: newId(), deviceId, name, type, speed, poe: mediumOf(type) === 'cable' ? poe : 'none', mac: null, notes: '', sortOrder: first + i, untaggedVlanId: null },
     })));
     setSaving(false);
     if (saved) close();
@@ -118,6 +119,37 @@ function AddPortsForm({ deviceId }: { deviceId: string }) {
           <button type="submit" className="primary" disabled={problem !== null || saving}>{amount === 1 ? 'Add port' : 'Add ports'}</button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+export function WarningsDialog({ onClose }: { onClose: () => void }) {
+  const data = useApp((state) => state.data)!;
+  const edges = useApp((state) => state.edges);
+  const { fitView } = useReactFlow();
+  const withProblems = edges.filter((edge) => edge.data!.problems.length > 0);
+
+  function show(edge: LinkEdge) {
+    onClose();
+    selectLink(edge.id);
+    void fitView({ nodes: [{ id: edge.source }, { id: edge.target }], maxZoom: 1, padding: '80px', duration: 300 });
+  }
+
+  return (
+    <Dialog title="Warnings" onClose={onClose}>
+      {withProblems.length === 0 && <p>There are no warnings.</p>}
+      <ul className="warnings">
+        {withProblems.map((edge) => (
+          <li key={edge.id}>
+            <div>
+              <strong>{describeLink(data, edge.id)}</strong>
+              {edge.data!.problems.map((problem) => <p key={problem}>{problem}</p>)}
+            </div>
+            <button type="button" onClick={() => show(edge)}>Show</button>
+          </li>
+        ))}
+      </ul>
+      <div className="actions"><button type="button" onClick={onClose}>Close</button></div>
     </Dialog>
   );
 }

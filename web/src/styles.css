@@ -10,9 +10,8 @@
   --on-accent: light-dark(#ffffff, #0c1b1b);
   --danger: light-dark(#b3261e, #ff9b91);
   --cable: light-dark(#51666d, #a3b7bc);
-  --wifi: light-dark(#0d79c4, #62b8f3);
-  --virtual: light-dark(#8450b8, #c39ae8);
   --poe: light-dark(#96600a, #e9b558);
+  --warning: light-dark(#96600a, #e9b558);
   font: 14px/1.45 system-ui, sans-serif;
   color: var(--text);
 }
@@ -51,14 +50,14 @@ textarea { resize: vertical; }
 
 .loading { height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 12px; }
 .app {
-  height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / 232px minmax(0, 1fr) 300px;
-  grid-template-areas: 'topbar topbar topbar' 'library canvas inspector';
+  height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / 264px minmax(0, 1fr) 300px;
+  grid-template-areas: 'topbar topbar topbar' 'side canvas inspector';
 }
 .topbar { grid-area: topbar; display: flex; align-items: center; gap: 4px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .topbar h1 { margin-right: 12px; }
 
-.library, .inspector { background: var(--surface); padding: 14px; overflow-y: auto; }
-.library { grid-area: library; border-right: 1px solid var(--line); }
+.side-panel, .inspector { background: var(--surface); padding: 14px; overflow-y: auto; }
+.side-panel { grid-area: side; border-right: 1px solid var(--line); }
 .library ul { margin: 10px -8px 0; }
 .library li button { width: 100%; justify-content: flex-start; gap: 10px; padding: 7px 8px; border-color: transparent; background: none; text-align: left; cursor: grab; }
 .library li .icon { color: var(--accent); }
@@ -110,21 +109,46 @@ dialog form { display: grid; gap: 12px; }
 .device .add-ports { width: 100%; padding: 6px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; background: none; color: var(--muted); font-size: 13px; }
 .device .add-ports:hover { background: var(--raised); color: var(--text); }
 
-.react-flow__handle { width: 12px; height: 12px; border: 2px solid var(--port); border-radius: 3px; background: var(--surface); }
+.react-flow__handle { width: 12px; height: 12px; border: 2px solid var(--cable); border-radius: 3px; background: var(--surface); }
 .react-flow__handle::after { content: ''; position: absolute; inset: -8px; }
-.react-flow__handle.connected { background: var(--port); }
+.react-flow__handle.connected { background: var(--cable); }
 .react-flow__handle:hover, .react-flow__handle.connectingto { border-color: var(--accent); }
-.port-cable { --port: var(--cable); }
-.port-wifi { --port: var(--wifi); border-radius: 50%; }
-.port-virtual { --port: var(--virtual); }
+.port-wifi { border-radius: 50%; }
+.port-virtual { border-style: dashed; }
 
-.react-flow__edge { --link: var(--cable); }
-.react-flow__edge.link-wifi { --link: var(--wifi); }
-.react-flow__edge.link-virtual { --link: var(--virtual); }
-.react-flow__edge .react-flow__edge-path { stroke: var(--link); }
+/* Colour always means VLAN; the kind of connection shows in the line style. */
+.react-flow__edge .react-flow__edge-path { stroke: var(--cable); }
 .link-wifi .react-flow__edge-path { stroke-dasharray: 7 5; }
 .link-virtual .react-flow__edge-path { stroke-dasharray: 2 4; }
-.react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); stroke-width: 3.5; }
+.react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); stroke-width: 4.5; }
 .react-flow__edge-text { fill: var(--muted); font-size: 11px; }
 .react-flow__edge-textbg { fill: var(--canvas); }
 .react-flow__controls-button { padding: 5px; border-width: 0 0 1px; border-radius: 0; }
+
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-bottom: 12px; padding: 3px; border-radius: 8px; background: var(--canvas); }
+.tabs button { padding: 5px; border-color: transparent; background: none; }
+.tabs button[aria-pressed='true'] { border-color: var(--line); background: var(--surface); font-weight: 600; }
+.side-panel .port-list { margin-top: 10px; }
+.side-panel .add { margin-top: 12px; }
+.icon-button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
+input[type='color'] { height: 34px; padding: 3px; cursor: pointer; }
+
+.swatch { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; }
+.swatch.tagged { border: 2px solid; }
+.vlan-chips { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.vlan-chips .swatch { width: 8px; height: 8px; margin: 0; }
+
+.checkboxes { min-width: 0; margin: 0; padding: 0; border: 0; }
+.checkboxes legend { padding: 0 0 4px; color: var(--muted); font-size: 13px; }
+.checkboxes label { display: flex; align-items: center; padding: 3px 0; cursor: pointer; }
+.checkboxes input { width: auto; margin: 0 8px 0 0; accent-color: var(--accent); }
+.checkboxes span { min-width: 0; overflow-wrap: anywhere; }
+
+.warning-button { margin-left: 10px; border-color: var(--warning); color: var(--warning); }
+.warning { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--warning); border-radius: 6px; color: var(--warning); font-size: 13px; overflow-wrap: anywhere; }
+.warnings { max-height: 50vh; overflow-y: auto; }
+.warnings li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.warnings p { color: var(--warning); font-size: 13px; overflow-wrap: anywhere; }
+
+.react-flow__edge.dimmed { opacity: 0.15; }
+.has-problem .react-flow__edge-text { fill: var(--warning); font-weight: 600; }

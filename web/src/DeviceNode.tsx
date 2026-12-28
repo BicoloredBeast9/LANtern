@@ -1,11 +1,12 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { memo, useEffect, useRef } from 'react';
 import { mediumOf } from '../../shared/rules.ts';
+import { label, type PortVlans } from '../../shared/vlans.ts';
 import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
 import { selectDevice, useApp, type DeviceNode as DeviceNodeType } from './store.ts';
 
 export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<DeviceNodeType>) {
-  const { device, ports, sides, connected } = data;
+  const { device, ports, sides, connected, vlans } = data;
   const openPortId = useApp((state) => state.openPortId);
 
   // Moving a connection point does not resize the tile, so React Flow has to be told. Not on mount:
@@ -43,6 +44,7 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
               {port.poe !== 'none' && (
                 <span className="poe" title={`PoE ${POE_LABELS[port.poe].toLowerCase()}`}><Icon name="poe" size={11} />{port.poe}</span>
               )}
+              <VlanChips {...vlans[port.id]!} />
               <span className="port-info">{port.speed ?? PORT_TYPE_LABELS[port.type]}</span>
               <Handle
                 id={port.id}
@@ -68,3 +70,16 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
     </div>
   );
 });
+
+/** The untagged VLAN as a dot with its number, tagged VLANs as open dots. */
+function VlanChips({ untagged, tagged }: PortVlans) {
+  if (!untagged && tagged.length === 0) return null;
+  const title = [`Untagged: ${label(untagged)}`, tagged.length > 0 && `Tagged: ${tagged.map(label).join(', ')}`].filter(Boolean).join('\n');
+  return (
+    <span className="vlan-chips" title={title}>
+      {untagged && <><i className="swatch" style={{ background: untagged.color }} />{untagged.vid}</>}
+      {tagged.slice(0, 4).map((vlan) => <i key={vlan.id} className="swatch tagged" style={{ borderColor: vlan.color }} />)}
+      {tagged.length > 4 && `+${tagged.length - 4}`}
+    </span>
+  );
+}

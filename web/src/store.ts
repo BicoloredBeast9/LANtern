@@ -2,10 +2,11 @@ import type { Edge, Node } from '@xyflow/react';
 import { create } from 'zustand';
 import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, NetworkData, Operation, Port, StateResponse } from '../../shared/model.ts';
 import { linksOfPorts, mediumOf, type Medium } from '../../shared/rules.ts';
+import { createVlanLookup, label, type PortVlans } from '../../shared/vlans.ts';
 
 export type Side = 'left' | 'right';
-export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[] }, 'device'>;
-export type LinkEdge = Edge<{ medium: Medium }>;
+export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans> }, 'device'>;
+export type LinkEdge = Edge<{ medium: Medium; problems: string[] }>;
 
 type Operations = ChangeRequest['operations'];
 
@@ -25,6 +26,8 @@ interface AppState {
   openPortId: string | null;
   /** Device for which the "Add ports" dialog is open. */
   addPortsTo: string | null;
+  /** VLAN whose connections are highlighted. The others are dimmed. */
+  vlanFilter: string | null;
   confirmation: Confirmation | null;
   library: DeviceTemplate[];
   libraryError: string | null;
@@ -42,6 +45,7 @@ export const useApp = create<AppState>(() => ({
   edges: [],
   openPortId: null,
   addPortsTo: null,
+  vlanFilter: null,
   confirmation: null,
   library: [],
   libraryError: null,
@@ -105,6 +109,8 @@ function receive({ data, revision }: StateResponse) {
 function syncGraph() {
   const { data, nodes, edges, openPortId, addPortsTo, pending } = get();
   if (!data) return;
+  const vlanFilter = data.vlans.some((vlan) => vlan.id === get().vlanFilter) ? get().vlanFilter : null;
+  const vlanLookup = createVlanLookup(data);
   const oldNodes = new Map(nodes.map((node) => [node.id, node]));
   const oldEdges = new Map(edges.map((edge) => [edge.id, edge]));
   const portsById = new Map(data.ports.map((port) => [port.id, port]));
@@ -137,13 +143,26 @@ function syncGraph() {
         id: device.id,
         type: 'device',
         position: keepPosition ? old.position : { x: position.x, y: position.y },
-        data: { device, ports, sides, connected: ports.filter((port) => neighbours.has(port.id)).map((port) => port.id) },
+        data: {
+          device,
+          ports,
+          sides,
+          connected: ports.filter((port) => neighbours.has(port.id)).map((port) => port.id),
+          vlans: Object.fromEntries(ports.map((port) => [port.id, vlanLookup.ofPort(port)])),
+        },
       }];
     }),
     edges: data.links.map((link): LinkEdge => {
       const a = portsById.get(link.portAId)!;
       const b = portsById.get(link.portBId)!;
       const medium = mediumOf(a.type);
+      const { untagged, tagged, problems } = vlanLookup.ofLink(link);
+      const vlans = untagged ? [untagged, ...tagged] : tagged;
+      const filtered = vlanFilter ? vlans.find((vlan) => vlan.id === vlanFilter) : undefined;
+      // A trunk without an untagged VLAN has no single colour, unless it carries just one VLAN.
+      const color = (filtered ?? untagged ?? (tagged.length === 1 ? tagged[0] : undefined))?.color;
+      const ssid = data.ssids.find((item) => item.id === link.ssidId)?.name;
+      const text = [problems.length > 0 && '⚠', link.cableType ?? ssid].filter(Boolean).join(' ');
       return {
         id: link.id,
         source: a.deviceId,
@@ -152,15 +171,22 @@ function syncGraph() {
         targetHandle: b.id,
         // A curve between two ports on the same side would run flat along the tiles.
         type: sideOf.get(a.id) === sideOf.get(b.id) ? 'smoothstep' : 'default',
-        className: `link-${medium}`,
-        label: link.cableType ?? undefined,
+        className: [`link-${medium}`, problems.length > 0 && 'has-problem', vlanFilter && !filtered && 'dimmed'].filter(Boolean).join(' '),
+        style: color ? { stroke: color } : undefined,
+        label: text || undefined,
         selected: oldEdges.get(link.id)?.selected ?? false,
-        data: { medium },
+        data: { medium, problems },
       };
     }),
+    vlanFilter,
     openPortId: openPortId && portsById.has(openPortId) ? openPortId : null,
     addPortsTo: addPortsTo && data.devices.some((device) => device.id === addPortsTo) ? addPortsTo : null,
   });
+}
+
+export function setVlanFilter(vlanId: string | null) {
+  set({ vlanFilter: vlanId });
+  syncGraph();
 }
 
 export async function load() {
@@ -268,44 +294,68 @@ export async function addDevice(template: DeviceTemplate, at: { x: number; y: nu
     ...template.ports.map((port, sortOrder): Operation => ({
       op: 'insert',
       table: 'ports',
-      row: { ...port, id: newId(), deviceId, mac: null, notes: '', sortOrder },
+      row: { ...port, id: newId(), deviceId, mac: null, notes: '', sortOrder, untaggedVlanId: null },
     })),
   ]);
   if (saved) selectDevice(deviceId);
 }
 
-export function describeLink(data: NetworkData, linkId: string): string {
-  const link = data.links.find((item) => item.id === linkId)!;
-  const end = (portId: string) => {
-    const port = data.ports.find((item) => item.id === portId)!;
-    return `${data.devices.find((device) => device.id === port.deviceId)!.name} / ${port.name}`;
-  };
-  return `${end(link.portAId)} – ${end(link.portBId)}`;
+export function selectLink(linkId: string) {
+  set((state) => ({
+    nodes: state.nodes.map((node) => ({ ...node, selected: false })),
+    edges: state.edges.map((edge) => ({ ...edge, selected: edge.id === linkId })),
+    openPortId: null,
+  }));
 }
 
-/** Deletes items, asking first if other connections would disappear along with them. */
-export function requestDelete({ deviceIds = [], portIds = [], linkIds = [] }: Partial<Record<'deviceIds' | 'portIds' | 'linkIds', string[]>>) {
-  const { data } = get();
-  if (!data || deviceIds.length + portIds.length + linkIds.length === 0) return;
-  const allPorts = [...portIds, ...data.ports.filter((port) => deviceIds.includes(port.deviceId)).map((port) => port.id)];
-  const lost = linksOfPorts(data, allPorts).filter((link) => !linkIds.includes(link.id));
-  const run = () => void commit([
-    ...linkIds.map((id): Operation => ({ op: 'delete', table: 'links', id })),
-    ...portIds.map((id): Operation => ({ op: 'delete', table: 'ports', id })),
-    ...deviceIds.map((id): Operation => ({ op: 'delete', table: 'devices', id })),
-  ]);
-  if (lost.length === 0) return run();
+export function describePort(data: NetworkData, portId: string): string {
+  const port = data.ports.find((item) => item.id === portId)!;
+  return `${data.devices.find((device) => device.id === port.deviceId)!.name} / ${port.name}`;
+}
 
-  const only = deviceIds.length + portIds.length === 1;
-  const subject = only
-    ? (data.devices.find((device) => device.id === deviceIds[0]) ?? data.ports.find((port) => port.id === portIds[0]))!.name
-    : `${deviceIds.length + portIds.length} items`;
+export function describeLink(data: NetworkData, linkId: string): string {
+  const link = data.links.find((item) => item.id === linkId)!;
+  return `${describePort(data, link.portAId)} – ${describePort(data, link.portBId)}`;
+}
+
+const DELETABLE = ['links', 'ports', 'devices', 'ssids', 'vlans'] as const;
+type Deletion = Partial<Record<(typeof DELETABLE)[number], string[]>>;
+
+/** Deletes items, asking first if anything else is affected. */
+export function requestDelete(deletion: Deletion) {
+  const { data } = get();
+  const items = DELETABLE.flatMap((table) => (deletion[table] ?? []).map((id) => ({ table, id })));
+  if (!data || items.length === 0) return;
+  const run = () => void commit(items.map(({ table, id }): Operation => ({ op: 'delete', table, id })));
+  const details = sideEffects(data, deletion);
+  if (details.length === 0) return run();
   set({
     confirmation: {
-      title: `Delete ${subject}?`,
-      details: lost.map((link) => describeLink(data, link.id)),
+      title: items.length === 1 ? `Delete ${nameOf(data, items[0]!)}?` : `Delete ${items.length} items?`,
+      details,
       action: 'Delete',
       onConfirm: run,
     },
   });
+}
+
+function nameOf(data: NetworkData, { table, id }: { table: (typeof DELETABLE)[number]; id: string }): string {
+  if (table === 'links') return describeLink(data, id);
+  if (table === 'vlans') return label(data.vlans.find((vlan) => vlan.id === id)!);
+  return data[table].find((item) => item.id === id)!.name;
+}
+
+/** Describes what deleting these items does to other items. */
+function sideEffects(data: NetworkData, { links = [], ports = [], devices = [], ssids = [], vlans = [] }: Deletion): string[] {
+  const allPorts = [...ports, ...data.ports.filter((port) => devices.includes(port.deviceId)).map((port) => port.id)];
+  const isUsed = (vlanId: string | null) => vlanId !== null && vlans.includes(vlanId);
+  const ssidName = (id: string) => data.ssids.find((ssid) => ssid.id === id)!.name;
+  return [
+    ...linksOfPorts(data, allPorts).filter((link) => !links.includes(link.id)).map((link) => `${describeLink(data, link.id)}: connection is deleted`),
+    ...data.ssidAccessPoints.filter((item) => devices.includes(item.deviceId)).map((item) => `SSID ${ssidName(item.ssidId)}: loses an access point`),
+    ...data.links.filter((link) => link.ssidId && ssids.includes(link.ssidId)).map((link) => `${describeLink(data, link.id)}: loses its SSID`),
+    ...data.ssids.filter((ssid) => isUsed(ssid.vlanId)).map((ssid) => `SSID ${ssid.name}: loses its VLAN`),
+    ...data.ports.filter((port) => isUsed(port.untaggedVlanId)).map((port) => `${describePort(data, port.id)}: loses its untagged VLAN`),
+    ...data.portTaggedVlans.filter((item) => isUsed(item.vlanId)).map((item) => `${describePort(data, item.portId)}: loses a tagged VLAN`),
+  ];
 }

@@ -1,6 +1,6 @@
 import type { DeviceType } from '../../shared/model.ts';
 
-const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe' | 'close', string> = {
+const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe' | 'close' | 'warning' | 'filter' | 'warning' | 'filter', string> = {
   router: 'M3 14h18v6H3zM7 17h.01M11 17h.01M8 14V5M16 14V5',
   switch: 'M2 8h20v8H2zM6 12h.01M10 12h.01M14 12h.01M18 12h.01',
   'access-point': 'M5 19h14M12 19v-6M8.5 10.5a5 5 0 0 1 7 0M5.5 7.5a9 9 0 0 1 13 0',
@@ -18,6 +18,8 @@ const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe
   plus: 'M12 5v14M5 12h14',
   poe: 'M13 2L5 14h6l-1 8 8-12h-6z',
   close: 'M6 6l12 12M18 6L6 18',
+  warning: 'M12 4L2.5 20h19zM12 10v4M12 17h.01',
+  filter: 'M3 5h18l-7 8v6l-4 2v-8z',
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {

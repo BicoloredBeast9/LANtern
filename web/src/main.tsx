@@ -1,12 +1,12 @@
 import '@xyflow/react/style.css';
 import { ReactFlowProvider } from '@xyflow/react';
-import { StrictMode, useEffect } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Canvas } from './Canvas.tsx';
-import { AddPortsDialog, ConfirmDialog } from './dialogs.tsx';
+import { AddPortsDialog, ConfirmDialog, WarningsDialog } from './dialogs.tsx';
 import { Icon } from './icons.tsx';
 import { Inspector } from './Inspector.tsx';
-import { Library } from './Library.tsx';
+import { SidePanel } from './SidePanel.tsx';
 import { load, redo, refresh, requestDelete, undo, useApp } from './store.ts';
 import './styles.css';
 
@@ -19,11 +19,11 @@ function handleShortcut(event: KeyboardEvent) {
     else if (key === 'y') void redo();
     else return;
     event.preventDefault();
-  } else if ((key === 'delete' || key === 'backspace') && !target.closest('.inspector, .library, .topbar')) {
+  } else if ((key === 'delete' || key === 'backspace') && !target.closest('.inspector, .side-panel, .topbar')) {
     const { nodes, edges } = useApp.getState();
     requestDelete({
-      deviceIds: nodes.filter((node) => node.selected).map((node) => node.id),
-      linkIds: edges.filter((edge) => edge.selected).map((edge) => edge.id),
+      devices: nodes.filter((node) => node.selected).map((node) => node.id),
+      links: edges.filter((edge) => edge.selected).map((edge) => edge.id),
     });
   }
 }
@@ -32,11 +32,19 @@ function Toolbar() {
   const canUndo = useApp((state) => state.undoStack.length > 0);
   const canRedo = useApp((state) => state.redoStack.length > 0);
   const title = useApp((state) => state.data?.canvases[0]?.name);
+  const warnings = useApp((state) => state.edges.filter((edge) => edge.data!.problems.length > 0).length);
+  const [showWarnings, setShowWarnings] = useState(false);
   return (
     <header className="topbar">
       <h1>{title}</h1>
       <button type="button" className="icon-button" onClick={() => void undo()} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
       <button type="button" className="icon-button" onClick={() => void redo()} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo"><Icon name="redo" /></button>
+      {warnings > 0 && (
+        <button type="button" className="warning-button" onClick={() => setShowWarnings(true)}>
+          <Icon name="warning" size={16} /> {warnings} {warnings === 1 ? 'connection' : 'connections'} with warnings
+        </button>
+      )}
+      {showWarnings && <WarningsDialog onClose={() => setShowWarnings(false)} />}
     </header>
   );
 }
@@ -92,7 +100,7 @@ function App() {
     <ReactFlowProvider>
       <div className="app">
         <Toolbar />
-        <Library />
+        <SidePanel />
         <main className="canvas">
           <Canvas />
           {isEmpty && <p className="empty">Your canvas is empty. Pick a device from the list on the left to start.</p>}

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ChangeRequest, ChangeResponse, NetworkData } from '../shared/model.ts';
 import { buildApp, isLocalHost } from './app.ts';
+import { readState } from './changes.ts';
 import { openDatabase, type Db } from './db/open.ts';
 
 let dir: string;
@@ -47,12 +48,12 @@ const device = (id: string): Operations => [
 const port = (id: string, deviceId: string, type = 'RJ45'): Operations[number] => ({
   op: 'insert',
   table: 'ports',
-  row: { id, deviceId, name: id, type, speed: null, poe: 'none', mac: null, notes: '', sortOrder: 0 },
+  row: { id, deviceId, name: id, type, speed: null, poe: 'none', mac: null, notes: '', sortOrder: 0, untaggedVlanId: null },
 });
-const link = (id: string, portAId: string, portBId: string, cableType: string | null = null): Operations[number] => ({
+const link = (id: string, portAId: string, portBId: string, cableType: string | null = null, ssidId: string | null = null): Operations[number] => ({
   op: 'insert',
   table: 'links',
-  row: { id, portAId, portBId, cableType },
+  row: { id, portAId, portBId, cableType, ssidId },
 });
 
 describe('changes', () => {
@@ -122,6 +123,53 @@ describe('changes', () => {
   });
 });
 
+describe('VLANs and SSIDs', () => {
+  const insert = (table: 'vlans' | 'portTaggedVlans' | 'ssids' | 'ssidAccessPoints', row: Record<string, unknown>): Operations[number] =>
+    ({ op: 'insert', table, row });
+  const vlan = (id: string, vid: number) => insert('vlans', { id, vid, name: id, color: '#336699' });
+  const update = (table: 'ports' | 'links', id: string, changes: Record<string, unknown>): Operations[number] =>
+    ({ op: 'update', table, id, changes });
+
+  beforeEach(async () => {
+    await change([
+      ...device('a'), ...device('b'), port('a1', 'a'), port('b1', 'b'), port('aw', 'a', 'wifi'), port('bw', 'b', 'wifi'),
+      vlan('v10', 10), vlan('v20', 20),
+      insert('ssids', { id: 's', name: 'IoT', vlanId: 'v10', band: '2.4 GHz' }),
+      insert('ssidAccessPoints', { id: 'sa', ssidId: 's', deviceId: 'a' }),
+      insert('portTaggedVlans', { id: 't', portId: 'b1', vlanId: 'v10' }),
+      update('ports', 'a1', { untaggedVlanId: 'v10' }),
+      link('w', 'aw', 'bw', null, 's'),
+    ]);
+  });
+
+  test.each([
+    ['vlans', 'v10'],
+    ['ssids', 's'],
+    ['devices', 'a'],
+  ] as const)('deleting from %s clears every reference and undo restores them', async (table, id) => {
+    const before = (await getState()).data;
+    const removed = await change([{ op: 'delete', table, id }]);
+    expect(JSON.stringify(removed.data)).not.toContain(`"${id}"`);
+    const sort = (data: NetworkData) => Object.values(data).map((rows) => [...rows].sort((x, y) => x.id.localeCompare(y.id)));
+    expect(sort((await change(removed.inverse)).data)).toEqual(sort(before));
+  });
+
+  test('refuses invalid VLAN settings', async () => {
+    const refused = async (operation: Operations[number]) => {
+      const response = await post([operation]);
+      expect(response.statusCode).toBe(422);
+      return response.json().message;
+    };
+    expect(await refused(vlan('x', 20))).toBe('VLAN 20 already exists.');
+    expect(await refused(vlan('x', 4095))).toMatch('1 to 4094');
+    expect(await refused(insert('portTaggedVlans', { id: 'x', portId: 'a1', vlanId: 'v10' }))).toMatch('both tagged and untagged');
+    expect(await refused(insert('portTaggedVlans', { id: 'x', portId: 'b1', vlanId: 'v10' }))).toMatch('duplicate');
+    expect(await refused(update('ports', 'aw', { untaggedVlanId: 'v10' }))).toMatch('Wi-Fi ports');
+    expect(await refused(update('ports', 'a1', { untaggedVlanId: 'nope' }))).toMatch('missing data');
+    expect(await refused(link('x', 'a1', 'b1', null, 's'))).toMatch('Only Wi-Fi');
+  });
+});
+
 describe('host and origin checks', () => {
   test('accepts IP addresses and local names only', () => {
     for (const host of ['192.168.1.10:8080', 'localhost:8080', '[fe80::1]:80', 'nas', 'nas.lan', 'net.home.arpa']) {
@@ -145,6 +193,30 @@ describe('host and origin checks', () => {
 });
 
 describe('migrations', () => {
+  test('data from phase 1 survives the VLAN migration, with a backup', () => {
+    const oldMigrations = path.join(dir, 'old-migrations');
+    const oldData = path.join(dir, 'old-data');
+    fs.cpSync('drizzle', oldMigrations, { recursive: true });
+    const journalFile = path.join(oldMigrations, 'meta/_journal.json');
+    const journal = JSON.parse(fs.readFileSync(journalFile, 'utf8'));
+    fs.writeFileSync(journalFile, JSON.stringify({ ...journal, entries: journal.entries.slice(0, 1) }));
+    const old = openDatabase({ dataDir: oldData, migrationsDir: oldMigrations });
+    old.$client.exec(`
+      INSERT INTO devices VALUES ('a', 'A', 'other', ''), ('b', 'B', 'other', '');
+      INSERT INTO ports VALUES ('a1', 'a', 'a1', 'RJ45', '1G', 'none', NULL, '', 0), ('b1', 'b', 'b1', 'RJ45', NULL, 'none', NULL, '', 0);
+      INSERT INTO links VALUES ('l', 'a1', 'b1', 'Cat6');
+    `);
+    old.$client.close();
+
+    const migrated = openDatabase({ dataDir: oldData, migrationsDir: 'drizzle' });
+    const { data } = readState(migrated);
+    migrated.$client.close();
+    expect(data.links).toEqual([{ id: 'l', portAId: 'a1', portBId: 'b1', cableType: 'Cat6', ssidId: null }]);
+    expect(data.ports).toHaveLength(2);
+    expect(data.ports[0]).toMatchObject({ speed: '1G', untaggedVlanId: null });
+    expect(fs.readdirSync(path.join(oldData, 'backups'))).toHaveLength(1);
+  });
+
   function addMigration(sql: string): string {
     const migrations = path.join(dir, 'migrations');
     fs.cpSync('drizzle', migrations, { recursive: true });

@@ -1,0 +1,311 @@
+import type { Edge, Node } from '@xyflow/react';
+import { create } from 'zustand';
+import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, NetworkData, Operation, Port, StateResponse } from '../../shared/model.ts';
+import { linksOfPorts, mediumOf, type Medium } from '../../shared/rules.ts';
+
+export type Side = 'left' | 'right';
+export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[] }, 'device'>;
+export type LinkEdge = Edge<{ medium: Medium }>;
+
+type Operations = ChangeRequest['operations'];
+
+interface Confirmation {
+  title: string;
+  details: string[];
+  action: string;
+  onConfirm: () => void;
+}
+
+interface AppState {
+  data: NetworkData | null;
+  revision: number;
+  nodes: DeviceNode[];
+  edges: LinkEdge[];
+  /** Port that is opened in the inspector. */
+  openPortId: string | null;
+  /** Device for which the "Add ports" dialog is open. */
+  addPortsTo: string | null;
+  confirmation: Confirmation | null;
+  library: DeviceTemplate[];
+  libraryError: string | null;
+  loadError: string | null;
+  error: string | null;
+  pending: number;
+  undoStack: Operations[];
+  redoStack: Operations[];
+}
+
+export const useApp = create<AppState>(() => ({
+  data: null,
+  revision: 0,
+  nodes: [],
+  edges: [],
+  openPortId: null,
+  addPortsTo: null,
+  confirmation: null,
+  library: [],
+  libraryError: null,
+  loadError: null,
+  error: null,
+  pending: 0,
+  undoStack: [],
+  redoStack: [],
+}));
+
+const { getState: get, setState: set } = useApp;
+
+/** crypto.randomUUID only exists on HTTPS and localhost, and this app is used over plain HTTP. */
+export function newId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+class RequestError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(url: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, body === undefined ? { cache: 'no-store' } : {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new RequestError(0, 'The server cannot be reached.');
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new RequestError(response.status, result?.message ?? 'The server returned an error.');
+  return result as T;
+}
+
+// Changes run one at a time, so each one is based on the revision the previous one produced.
+let queue: Promise<unknown> = Promise.resolve();
+
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  set((state) => ({ pending: state.pending + 1 }));
+  const result = queue.then(task).finally(() => {
+    set((state) => ({ pending: state.pending - 1 }));
+    if (get().pending === 0) syncGraph();
+  });
+  queue = result.catch(() => {});
+  return result;
+}
+
+function receive({ data, revision }: StateResponse) {
+  set({ data, revision });
+  syncGraph();
+}
+
+/** Rebuilds the canvas from the saved data, keeping what only the canvas knows, such as the selection. */
+function syncGraph() {
+  const { data, nodes, edges, openPortId, addPortsTo, pending } = get();
+  if (!data) return;
+  const oldNodes = new Map(nodes.map((node) => [node.id, node]));
+  const oldEdges = new Map(edges.map((edge) => [edge.id, edge]));
+  const portsById = new Map(data.ports.map((port) => [port.id, port]));
+  const positions = new Map(data.positions.map((position) => [position.deviceId, position]));
+
+  const neighbours = new Map<string, string[]>();
+  for (const { portAId, portBId } of data.links) {
+    neighbours.set(portAId, [...(neighbours.get(portAId) ?? []), portsById.get(portBId)!.deviceId]);
+    neighbours.set(portBId, [...(neighbours.get(portBId) ?? []), portsById.get(portAId)!.deviceId]);
+  }
+
+  const sideOf = new Map<string, Side>();
+  set({
+    nodes: data.devices.flatMap((device): DeviceNode[] => {
+      const position = positions.get(device.id);
+      if (!position) return [];
+      const old = oldNodes.get(device.id);
+      const ports = data.ports.filter((port) => port.deviceId === device.id);
+      const sides: Record<string, Side> = {};
+      for (const port of ports) {
+        const others = neighbours.get(port.id) ?? [];
+        const toLeft = others.filter((id) => (positions.get(id)?.x ?? 0) < position.x).length;
+        sides[port.id] = toLeft > others.length / 2 ? 'left' : 'right';
+        sideOf.set(port.id, sides[port.id]!);
+      }
+      // While a move is still being saved or made, the canvas is ahead of the saved position.
+      const keepPosition = old && (old.dragging || pending > 1);
+      return [{
+        ...old,
+        id: device.id,
+        type: 'device',
+        position: keepPosition ? old.position : { x: position.x, y: position.y },
+        data: { device, ports, sides, connected: ports.filter((port) => neighbours.has(port.id)).map((port) => port.id) },
+      }];
+    }),
+    edges: data.links.map((link): LinkEdge => {
+      const a = portsById.get(link.portAId)!;
+      const b = portsById.get(link.portBId)!;
+      const medium = mediumOf(a.type);
+      return {
+        id: link.id,
+        source: a.deviceId,
+        sourceHandle: a.id,
+        target: b.deviceId,
+        targetHandle: b.id,
+        // A curve between two ports on the same side would run flat along the tiles.
+        type: sideOf.get(a.id) === sideOf.get(b.id) ? 'smoothstep' : 'default',
+        className: `link-${medium}`,
+        label: link.cableType ?? undefined,
+        selected: oldEdges.get(link.id)?.selected ?? false,
+        data: { medium },
+      };
+    }),
+    openPortId: openPortId && portsById.has(openPortId) ? openPortId : null,
+    addPortsTo: addPortsTo && data.devices.some((device) => device.id === addPortsTo) ? addPortsTo : null,
+  });
+}
+
+export async function load() {
+  await enqueue(async () => {
+    try {
+      receive(await request<StateResponse>('/api/state'));
+      set({ loadError: null });
+    } catch (error) {
+      set({ loadError: (error as Error).message });
+    }
+  });
+  try {
+    set({ library: (await request<{ templates: DeviceTemplate[] }>('/api/library')).templates, libraryError: null });
+  } catch (error) {
+    set({ libraryError: (error as Error).message });
+  }
+}
+
+/** Picks up changes made in another window. */
+export function refresh() {
+  if (get().pending > 0 || !get().data) return;
+  void enqueue(async () => {
+    const state = await request<StateResponse>('/api/state').catch(() => null);
+    if (state && state.revision !== get().revision) {
+      receive(state);
+      set({ undoStack: [], redoStack: [] });
+    }
+  });
+}
+
+async function send(operations: Operations): Promise<Operations | null> {
+  try {
+    const response = await request<ChangeResponse>('/api/changes', { baseRevision: get().revision, operations });
+    receive(response);
+    set({ error: null });
+    return response.inverse;
+  } catch (error) {
+    set({ error: (error as Error).message });
+    if (error instanceof RequestError && error.status === 409) {
+      const state = await request<StateResponse>('/api/state').catch(() => null);
+      if (state) receive(state);
+      set({ undoStack: [], redoStack: [] });
+    }
+    return null;
+  }
+}
+
+/** Saves a change as one undo step. Resolves to whether it was saved. */
+export function commit(operations: Operation[]): Promise<boolean> {
+  if (operations.length === 0) return Promise.resolve(true);
+  return enqueue(async () => {
+    const inverse = await send(operations as Operations);
+    if (inverse) set((state) => ({ undoStack: [...state.undoStack, inverse].slice(-200), redoStack: [] }));
+    return inverse !== null;
+  });
+}
+
+export const undo = () => step('undoStack', 'redoStack');
+export const redo = () => step('redoStack', 'undoStack');
+
+function step(from: 'undoStack' | 'redoStack', to: 'undoStack' | 'redoStack') {
+  return enqueue(async () => {
+    const operations = get()[from].at(-1);
+    if (!operations) return;
+    const inverse = await send(operations);
+    if (inverse) set((state) => ({ ...state, [from]: state[from].slice(0, -1), [to]: [...state[to], inverse] }));
+  });
+}
+
+export function selectDevice(deviceId: string, portId: string | null = null) {
+  set((state) => ({
+    nodes: state.nodes.map((node) => ({ ...node, selected: node.id === deviceId })),
+    edges: state.edges.map((edge) => ({ ...edge, selected: false })),
+    openPortId: portId,
+  }));
+}
+
+/** Finds the free spot nearest to the given one, so new devices do not cover others. */
+export function freeSpot(near: { x: number; y: number }, portCount: number) {
+  const width = 220;
+  const height = 90 + portCount * 26;
+  const gap = 40;
+  const steps = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5];
+  const candidates = steps
+    .flatMap((column) => steps.map((row) => ({ x: near.x + column * (width + gap), y: near.y + row * 100 })))
+    .sort((a, b) => Math.hypot(a.x - near.x, a.y - near.y) - Math.hypot(b.x - near.x, b.y - near.y));
+  const isFree = ({ x, y }: { x: number; y: number }) => get().nodes.every(({ position, measured }) =>
+    x + width + gap <= position.x || position.x + (measured?.width ?? width) + gap <= x ||
+    y + height + gap <= position.y || position.y + (measured?.height ?? 300) + gap <= y);
+  return candidates.find(isFree) ?? near;
+}
+
+export async function addDevice(template: DeviceTemplate, at: { x: number; y: number }) {
+  const { data } = get();
+  if (!data) return;
+  const names = new Set(data.devices.map((device) => device.name));
+  let name = template.name;
+  for (let i = 2; names.has(name); i++) name = `${template.name} ${i}`;
+  const { x, y } = at;
+
+  const deviceId = newId();
+  const saved = await commit([
+    { op: 'insert', table: 'devices', row: { id: deviceId, name, type: template.type, notes: template.notes } },
+    { op: 'insert', table: 'positions', row: { id: newId(), canvasId: data.canvases[0]!.id, deviceId, x, y } },
+    ...template.ports.map((port, sortOrder): Operation => ({
+      op: 'insert',
+      table: 'ports',
+      row: { ...port, id: newId(), deviceId, mac: null, notes: '', sortOrder },
+    })),
+  ]);
+  if (saved) selectDevice(deviceId);
+}
+
+export function describeLink(data: NetworkData, linkId: string): string {
+  const link = data.links.find((item) => item.id === linkId)!;
+  const end = (portId: string) => {
+    const port = data.ports.find((item) => item.id === portId)!;
+    return `${data.devices.find((device) => device.id === port.deviceId)!.name} / ${port.name}`;
+  };
+  return `${end(link.portAId)} – ${end(link.portBId)}`;
+}
+
+/** Deletes items, asking first if other connections would disappear along with them. */
+export function requestDelete({ deviceIds = [], portIds = [], linkIds = [] }: Partial<Record<'deviceIds' | 'portIds' | 'linkIds', string[]>>) {
+  const { data } = get();
+  if (!data || deviceIds.length + portIds.length + linkIds.length === 0) return;
+  const allPorts = [...portIds, ...data.ports.filter((port) => deviceIds.includes(port.deviceId)).map((port) => port.id)];
+  const lost = linksOfPorts(data, allPorts).filter((link) => !linkIds.includes(link.id));
+  const run = () => void commit([
+    ...linkIds.map((id): Operation => ({ op: 'delete', table: 'links', id })),
+    ...portIds.map((id): Operation => ({ op: 'delete', table: 'ports', id })),
+    ...deviceIds.map((id): Operation => ({ op: 'delete', table: 'devices', id })),
+  ]);
+  if (lost.length === 0) return run();
+
+  const only = deviceIds.length + portIds.length === 1;
+  const subject = only
+    ? (data.devices.find((device) => device.id === deviceIds[0]) ?? data.ports.find((port) => port.id === portIds[0]))!.name
+    : `${deviceIds.length + portIds.length} items`;
+  set({
+    confirmation: {
+      title: `Delete ${subject}?`,
+      details: lost.map((link) => describeLink(data, link.id)),
+      action: 'Delete',
+      onConfirm: run,
+    },
+  });
+}

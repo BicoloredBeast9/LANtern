@@ -1,0 +1,172 @@
+import { z } from 'zod';
+
+export const DEVICE_TYPES = [
+  'router', 'switch', 'access-point', 'modem', 'server', 'vm', 'pc', 'laptop', 'phone', 'other',
+] as const;
+export const PORT_TYPES = ['RJ45', 'SFP', 'wifi', 'virtual', 'other'] as const;
+export const PORT_SPEEDS = ['10M', '100M', '1G', '2.5G', '5G', '10G', '25G', '40G', '100G'] as const;
+export const POE_MODES = ['none', 'in', 'out', 'in/out'] as const;
+export const CABLE_TYPES = ['Cat5e', 'Cat6', 'Cat6a', 'Cat7', 'Cat8', 'Fiber', 'DAC', 'Other'] as const;
+
+export type DeviceType = (typeof DEVICE_TYPES)[number];
+export type PortType = (typeof PORT_TYPES)[number];
+
+/** Normalises common MAC notations to AA:BB:CC:DD:EE:FF. Returns null if it is not a MAC address. */
+export function normalizeMac(input: string): string | null {
+  const value = input.trim();
+  const isMac =
+    /^[0-9a-f]{12}$/i.test(value) ||
+    /^[0-9a-f]{2}([:-])[0-9a-f]{2}(\1[0-9a-f]{2}){4}$/i.test(value) ||
+    /^[0-9a-f]{4}(\.[0-9a-f]{4}){2}$/i.test(value);
+  if (!isMac) return null;
+  return value.replace(/[^0-9a-f]/gi, '').toUpperCase().match(/../g)!.join(':');
+}
+
+const id = z.string().min(1).max(64);
+const name = z.string().trim().min(1, 'Name is required').max(100, 'Name is too long');
+const notes = z.string().max(5000, 'Notes are too long');
+const coordinate = z.number().min(-1_000_000).max(1_000_000);
+const mac = z.string().nullable().transform((value, ctx) => {
+  if (value === null || value.trim() === '') return null;
+  const normalized = normalizeMac(value);
+  if (normalized) return normalized;
+  ctx.addIssue({ code: 'custom', message: 'MAC address must look like AA:BB:CC:DD:EE:FF' });
+  return z.NEVER;
+});
+
+export const canvasSchema = z.strictObject({ id, name });
+export const deviceSchema = z.strictObject({ id, name, type: z.enum(DEVICE_TYPES), notes });
+export const positionSchema = z.strictObject({ id, canvasId: id, deviceId: id, x: coordinate, y: coordinate });
+export const portSchema = z.strictObject({
+  id,
+  deviceId: id,
+  name,
+  type: z.enum(PORT_TYPES),
+  speed: z.enum(PORT_SPEEDS).nullable(),
+  poe: z.enum(POE_MODES),
+  mac,
+  notes,
+  sortOrder: z.number().int().min(0),
+});
+export const linkSchema = z.strictObject({
+  id,
+  portAId: id,
+  portBId: id,
+  cableType: z.enum(CABLE_TYPES).nullable(),
+});
+
+export type Canvas = z.infer<typeof canvasSchema>;
+export type Device = z.infer<typeof deviceSchema>;
+export type Position = z.infer<typeof positionSchema>;
+export type Port = z.infer<typeof portSchema>;
+export type Link = z.infer<typeof linkSchema>;
+
+export interface NetworkData {
+  canvases: Canvas[];
+  devices: Device[];
+  positions: Position[];
+  ports: Port[];
+  links: Link[];
+}
+
+export interface StateResponse {
+  revision: number;
+  data: NetworkData;
+}
+
+/** Tables that can be changed through the API, with the schema of a complete row. */
+export const rowSchemas = {
+  devices: deviceSchema,
+  positions: positionSchema,
+  ports: portSchema,
+  links: linkSchema,
+} as const;
+
+export type EditableTable = keyof typeof rowSchemas;
+
+export interface TableRows {
+  devices: Device;
+  positions: Position;
+  ports: Port;
+  links: Link;
+}
+
+export type Operation = {
+  [T in EditableTable]:
+    | { op: 'insert'; table: T; row: TableRows[T] }
+    | { op: 'update'; table: T; id: string; changes: Partial<Omit<TableRows[T], 'id'>> }
+    | { op: 'delete'; table: T; id: string };
+}[EditableTable];
+
+const tableSchema = z.enum(['devices', 'positions', 'ports', 'links']);
+
+/** Only checks the envelope. Rows are checked against rowSchemas when they are applied. */
+export const changeRequestSchema = z.strictObject({
+  baseRevision: z.number().int(),
+  operations: z
+    .array(
+      z.discriminatedUnion('op', [
+        z.strictObject({ op: z.literal('insert'), table: tableSchema, row: z.record(z.string(), z.unknown()) }),
+        z.strictObject({ op: z.literal('update'), table: tableSchema, id, changes: z.record(z.string(), z.unknown()) }),
+        z.strictObject({ op: z.literal('delete'), table: tableSchema, id }),
+      ]),
+    )
+    .min(1)
+    .max(5000),
+});
+export type ChangeRequest = z.infer<typeof changeRequestSchema>;
+
+export interface ChangeResponse extends StateResponse {
+  /** Operations that revert this change. Used for undo and redo. */
+  inverse: ChangeRequest['operations'];
+}
+
+const portTemplateFields = {
+  type: z.enum(PORT_TYPES),
+  speed: z.enum(PORT_SPEEDS).nullable().default(null),
+  poe: z.enum(POE_MODES).default('none'),
+};
+
+export const librarySchema = z.strictObject({
+  templates: z
+    .array(
+      z.strictObject({
+        id,
+        name,
+        type: z.enum(DEVICE_TYPES),
+        notes: notes.default(''),
+        ports: z.array(
+          z.union([
+            z.strictObject({ name, ...portTemplateFields }),
+            z.strictObject({
+              prefix: z.string().max(80),
+              start: z.number().int().min(0).max(9999).default(1),
+              count: z.number().int().min(1).max(128),
+              ...portTemplateFields,
+            }),
+          ]),
+        ),
+      }),
+    )
+    .refine((items) => new Set(items.map((item) => item.id)).size === items.length, 'Template ids must be unique'),
+});
+
+export interface DeviceTemplate {
+  id: string;
+  name: string;
+  type: DeviceType;
+  notes: string;
+  ports: Pick<Port, 'name' | 'type' | 'speed' | 'poe'>[];
+}
+
+/** Parses the library file and expands numbered port ranges into individual ports. */
+export function parseLibrary(json: unknown): DeviceTemplate[] {
+  return librarySchema.parse(json).templates.map((template) => ({
+    ...template,
+    ports: template.ports.flatMap((port) => {
+      const { type, speed, poe } = port;
+      if ('name' in port) return [{ name: port.name, type, speed, poe }];
+      return Array.from({ length: port.count }, (_, i) => ({ name: `${port.prefix}${port.start + i}`, type, speed, poe }));
+    }),
+  }));
+}

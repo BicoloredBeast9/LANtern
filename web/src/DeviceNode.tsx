@@ -1,0 +1,70 @@
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
+import { memo, useEffect, useRef } from 'react';
+import { mediumOf } from '../../shared/rules.ts';
+import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
+import { selectDevice, useApp, type DeviceNode as DeviceNodeType } from './store.ts';
+
+export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<DeviceNodeType>) {
+  const { device, ports, sides, connected } = data;
+  const openPortId = useApp((state) => state.openPortId);
+
+  // Moving a connection point does not resize the tile, so React Flow has to be told. Not on mount:
+  // that would make the initial fitView run before all tiles are measured.
+  const updateNodeInternals = useUpdateNodeInternals();
+  const layout = ports.map((port) => `${port.id}:${sides[port.id]}`).join();
+  const knownLayout = useRef(layout);
+  useEffect(() => {
+    if (knownLayout.current === layout) return;
+    knownLayout.current = layout;
+    updateNodeInternals(id);
+  }, [id, layout, updateNodeInternals]);
+
+  return (
+    <div className="device">
+      <header>
+        <Icon name={device.type} size={20} />
+        <div>
+          <strong title={device.name}>{device.name}</strong>
+          <span>{DEVICE_TYPE_LABELS[device.type]}</span>
+        </div>
+      </header>
+      {ports.length > 0 && (
+        <ul>
+          {ports.map((port) => (
+            <li
+              key={port.id}
+              className={port.id === openPortId ? 'open' : undefined}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (!(event.target as Element).closest('.react-flow__handle')) selectDevice(id, port.id);
+              }}
+            >
+              <span className="port-name" title={port.name}>{port.name}</span>
+              {port.poe !== 'none' && (
+                <span className="poe" title={`PoE ${POE_LABELS[port.poe].toLowerCase()}`}><Icon name="poe" size={11} />{port.poe}</span>
+              )}
+              <span className="port-info">{port.speed ?? PORT_TYPE_LABELS[port.type]}</span>
+              <Handle
+                id={port.id}
+                type="source"
+                position={sides[port.id] === 'left' ? Position.Left : Position.Right}
+                className={`port-${mediumOf(port.type)}${connected.includes(port.id) ? ' connected' : ''}`}
+                title={`Drag to connect ${port.name}`}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <button
+        type="button"
+        className="add-ports nodrag"
+        onClick={(event) => {
+          event.stopPropagation();
+          useApp.setState({ addPortsTo: id });
+        }}
+      >
+        <Icon name="plus" size={14} /> Add ports
+      </button>
+    </div>
+  );
+});

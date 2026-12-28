@@ -1,0 +1,90 @@
+# Network app
+
+A self-hosted canvas to draw and document your home network. You enter everything by hand: the app
+does not scan your network or talk to your devices.
+
+Available now: device library, ports, connections and undo/redo. VLANs, IP management, search and
+JSON export/import are planned.
+
+## Install
+
+You need Docker with Docker Compose.
+
+1. Copy `.env.example` to `.env`.
+2. Set `BIND_ADDRESS` to the LAN address of this machine, for example `192.168.88.10`.
+3. Start the app:
+
+   ```sh
+   docker compose up -d --build
+   ```
+
+4. Open `http://<BIND_ADDRESS>:8080`.
+
+**There is no login.** Everyone on your network can view and change the data. Do not forward a
+router port to this app.
+
+## Update
+
+Get the new version of the code, for example with `git pull`, and run:
+
+```sh
+docker compose up -d --build
+```
+
+If the new version changes the database, the app first writes a backup to `/data/backups` in the
+`data` volume. If the backup fails, the database is left untouched and the app does not start; see
+`docker compose logs app`. Old backups are never deleted automatically.
+
+`docker compose down` keeps your data. `docker compose down -v` **deletes all data and backups**.
+
+## Restore a backup
+
+This replaces the current data.
+
+1. If an update caused the problem, go back to the previous version of the code first. Otherwise
+   the app migrates the restored database again.
+2. List the backups and stop the app:
+
+   ```sh
+   docker compose exec app ls /data/backups
+   docker compose stop app
+   ```
+
+   If the app does not start, use `docker compose run --rm app ls /data/backups` for the list.
+3. Put the backup back, using a file name from the list:
+
+   ```sh
+   docker compose run --rm app sh -c "rm -f /data/network.sqlite-wal /data/network.sqlite-shm && cp /data/backups/FILE_NAME /data/network.sqlite"
+   ```
+
+4. Start the app with `docker compose up -d --build`.
+
+## Add a device to the library
+
+Edit `library/devices.json` and reload the page. A port is either a single port with a `name`, or a
+numbered range:
+
+```json
+{
+  "id": "my-switch",
+  "name": "My switch",
+  "type": "switch",
+  "ports": [
+    { "prefix": "Port ", "start": 1, "count": 8, "type": "RJ45", "speed": "1G", "poe": "out" },
+    { "name": "SFP1", "type": "SFP", "speed": "10G" }
+  ]
+}
+```
+
+- Device `type`: `router`, `switch`, `access-point`, `modem`, `server`, `vm`, `pc`, `laptop`, `phone`, `other`
+- Port `type`: `RJ45`, `SFP`, `wifi`, `virtual`, `other`
+- `speed` (optional): `10M`, `100M`, `1G`, `2.5G`, `5G`, `10G`, `25G`, `40G`, `100G`
+- `poe` (optional): `none`, `in`, `out`, `in/out`
+
+Devices that are already on the canvas do not change.
+
+## Development
+
+With Node 24 or newer: `npm install`, then run `npm run dev:server` and `npm run dev:web` in two
+terminals. `npm test` runs the tests and `npm run typecheck` checks the types. After changing
+`server/db/schema.ts`, run `npm run db:generate` to create a migration.

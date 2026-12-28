@@ -1,0 +1,130 @@
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#ffffff, #1b2226);
+  --canvas: light-dark(#eef2f2, #12181b);
+  --raised: light-dark(#f5f8f8, #232c31);
+  --line: light-dark(#d3dcdc, #35424a);
+  --text: light-dark(#17252a, #e4ecec);
+  --muted: light-dark(#56686d, #9db0b4);
+  --accent: light-dark(#0b7a75, #45c4bc);
+  --on-accent: light-dark(#ffffff, #0c1b1b);
+  --danger: light-dark(#b3261e, #ff9b91);
+  --cable: light-dark(#51666d, #a3b7bc);
+  --wifi: light-dark(#0d79c4, #62b8f3);
+  --virtual: light-dark(#8450b8, #c39ae8);
+  --poe: light-dark(#96600a, #e9b558);
+  font: 14px/1.45 system-ui, sans-serif;
+  color: var(--text);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); }
+h1, h2, h3, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+h1 { font-size: 16px; }
+h2 { font-size: 15px; overflow-wrap: anywhere; }
+h3 { font-size: 14px; }
+.icon { flex: none; }
+.hint { color: var(--muted); font-size: 13px; }
+.inline-error { color: var(--danger); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--raised); border-color: var(--muted); }
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+button.danger { color: var(--danger); }
+button.danger.solid { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+button.icon-button { padding: 5px; border-color: transparent; background: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+input, select, textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+textarea { resize: vertical; }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field label, .field .label { font-size: 13px; color: var(--muted); }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.columns.three { grid-template-columns: repeat(3, 1fr); }
+
+.loading { height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 12px; }
+.app {
+  height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / 232px minmax(0, 1fr) 300px;
+  grid-template-areas: 'topbar topbar topbar' 'library canvas inspector';
+}
+.topbar { grid-area: topbar; display: flex; align-items: center; gap: 4px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.topbar h1 { margin-right: 12px; }
+
+.library, .inspector { background: var(--surface); padding: 14px; overflow-y: auto; }
+.library { grid-area: library; border-right: 1px solid var(--line); }
+.library ul { margin: 10px -8px 0; }
+.library li button { width: 100%; justify-content: flex-start; gap: 10px; padding: 7px 8px; border-color: transparent; background: none; text-align: left; cursor: grab; }
+.library li .icon { color: var(--accent); }
+.library strong, .library small { display: block; }
+.library strong { font-weight: 550; }
+.library small { color: var(--muted); }
+
+.inspector { grid-area: inspector; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.inspector > .danger, .port-form > .danger { align-self: flex-start; justify-self: start; }
+.section-title { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.port-list { border-top: 1px solid var(--line); }
+.port-list > li { border-bottom: 1px solid var(--line); }
+.port-row { display: flex; align-items: center; }
+.port-toggle { flex: 1; min-width: 0; justify-content: space-between; padding: 7px 4px; border: 0; background: none; text-align: left; }
+.port-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.port-toggle small { flex: none; color: var(--muted); }
+.port-list .open .port-toggle span { font-weight: 600; }
+.port-form { display: grid; gap: 10px; padding: 6px 4px 14px; }
+.connections li { display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; }
+
+.canvas { grid-area: canvas; position: relative; min-width: 0; }
+.empty { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--muted); pointer-events: none; }
+.toast-area { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 10; width: max-content; max-width: 90%; }
+.toast { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--danger); border-radius: 8px; background: var(--surface); color: var(--danger); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
+
+dialog { width: min(480px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); }
+dialog::backdrop { background: rgb(10 20 22 / 0.45); }
+dialog h2 { margin-bottom: 12px; font-size: 16px; }
+dialog form { display: grid; gap: 12px; }
+.details { max-height: 200px; margin-top: 8px; padding-left: 18px; overflow-y: auto; list-style: disc; overflow-wrap: anywhere; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+.react-flow { --xy-background-color: var(--canvas); --xy-edge-stroke-width: 2; }
+.react-flow__node { cursor: grab; }
+.device { width: 220px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+.react-flow__node.selected .device { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.device header { display: flex; align-items: center; gap: 9px; padding: 9px 12px; }
+.device header .icon { color: var(--accent); }
+.device header div { min-width: 0; }
+.device header strong, .device header span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device header strong { font-weight: 600; line-height: 1.25; }
+.device header span { font-size: 12px; color: var(--muted); }
+.device ul { border-top: 1px solid var(--line); padding: 4px 0; }
+.device li { position: relative; display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 14px; font-size: 13px; }
+.device li:hover, .device li.open { background: var(--raised); }
+.port-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.port-info { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.poe { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--poe); }
+.device .add-ports { width: 100%; padding: 6px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; background: none; color: var(--muted); font-size: 13px; }
+.device .add-ports:hover { background: var(--raised); color: var(--text); }
+
+.react-flow__handle { width: 12px; height: 12px; border: 2px solid var(--port); border-radius: 3px; background: var(--surface); }
+.react-flow__handle::after { content: ''; position: absolute; inset: -8px; }
+.react-flow__handle.connected { background: var(--port); }
+.react-flow__handle:hover, .react-flow__handle.connectingto { border-color: var(--accent); }
+.port-cable { --port: var(--cable); }
+.port-wifi { --port: var(--wifi); border-radius: 50%; }
+.port-virtual { --port: var(--virtual); }
+
+.react-flow__edge { --link: var(--cable); }
+.react-flow__edge.link-wifi { --link: var(--wifi); }
+.react-flow__edge.link-virtual { --link: var(--virtual); }
+.react-flow__edge .react-flow__edge-path { stroke: var(--link); }
+.link-wifi .react-flow__edge-path { stroke-dasharray: 7 5; }
+.link-virtual .react-flow__edge-path { stroke-dasharray: 2 4; }
+.react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); stroke-width: 3.5; }
+.react-flow__edge-text { fill: var(--muted); font-size: 11px; }
+.react-flow__edge-textbg { fill: var(--canvas); }
+.react-flow__controls-button { padding: 5px; border-width: 0 0 1px; border-radius: 0; }

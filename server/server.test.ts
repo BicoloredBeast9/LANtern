@@ -1,0 +1,188 @@
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import type { ChangeRequest, ChangeResponse, NetworkData } from '../shared/model.ts';
+import { buildApp, isLocalHost } from './app.ts';
+import { openDatabase, type Db } from './db/open.ts';
+
+let dir: string;
+let db: Db;
+let app: ReturnType<typeof buildApp>;
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'network-app-'));
+  db = openDatabase({ dataDir: dir, migrationsDir: 'drizzle' });
+  app = buildApp({ db, libraryFile: 'library/devices.json' });
+});
+
+afterEach(async () => {
+  await app.close();
+  db.$client.close();
+  fs.rmSync(dir, { recursive: true });
+});
+
+type Operations = ChangeRequest['operations'];
+
+async function getState() {
+  return (await app.inject('/api/state')).json<{ revision: number; data: NetworkData }>();
+}
+
+async function post(operations: Operations, baseRevision?: number) {
+  const revision = baseRevision ?? (await getState()).revision;
+  return app.inject({ method: 'POST', url: '/api/changes', payload: { baseRevision: revision, operations } });
+}
+
+async function change(operations: Operations): Promise<ChangeResponse> {
+  const response = await post(operations);
+  expect(response.statusCode, response.body).toBe(200);
+  return response.json();
+}
+
+const device = (id: string): Operations => [
+  { op: 'insert', table: 'devices', row: { id, name: id, type: 'other', notes: '' } },
+  { op: 'insert', table: 'positions', row: { id: `pos-${id}`, canvasId: 'main', deviceId: id, x: 0, y: 0 } },
+];
+const port = (id: string, deviceId: string, type = 'RJ45'): Operations[number] => ({
+  op: 'insert',
+  table: 'ports',
+  row: { id, deviceId, name: id, type, speed: null, poe: 'none', mac: null, notes: '', sortOrder: 0 },
+});
+const link = (id: string, portAId: string, portBId: string, cableType: string | null = null): Operations[number] => ({
+  op: 'insert',
+  table: 'links',
+  row: { id, portAId, portBId, cableType },
+});
+
+describe('changes', () => {
+  beforeEach(async () => {
+    await change([
+      ...device('a'), ...device('b'), ...device('c'),
+      port('a1', 'a'), port('b1', 'b'), port('c1', 'c'),
+      port('aw', 'a', 'wifi'), port('bw', 'b', 'wifi'), port('cw', 'c', 'wifi'),
+    ]);
+  });
+
+  test('a physical port takes one cable, a wifi port takes several', async () => {
+    await change([link('l1', 'a1', 'b1', 'Cat6')]);
+    const second = await post([link('l2', 'a1', 'c1')]);
+    expect(second.statusCode).toBe(422);
+    expect(second.json().message).toBe('a1 already has a cable.');
+    expect((await getState()).data.links).toHaveLength(1);
+
+    await change([link('w1', 'aw', 'bw'), link('w2', 'cw', 'aw')]);
+    expect((await post([link('w3', 'bw', 'aw')])).statusCode).toBe(422);
+  });
+
+  test('refuses mixed media, the same device and unknown ports', async () => {
+    expect((await post([link('l', 'a1', 'bw')])).statusCode).toBe(422);
+    expect((await post([link('l', 'a1', 'aw')])).statusCode).toBe(422);
+    expect((await post([link('l', 'a1', 'nope')])).statusCode).toBe(422);
+  });
+
+  test('a wifi port with several connections cannot become RJ45', async () => {
+    await change([link('w1', 'aw', 'bw'), link('w2', 'cw', 'aw')]);
+    expect((await post([{ op: 'update', table: 'ports', id: 'aw', changes: { type: 'RJ45' } }])).statusCode).toBe(422);
+  });
+
+  test('undo restores a deleted device with its ports and links, redo deletes it again', async () => {
+    await change([link('l1', 'a1', 'b1', 'Cat6'), link('w1', 'aw', 'bw')]);
+    const before = (await getState()).data;
+    const removed = await change([{ op: 'delete', table: 'devices', id: 'a' }]);
+    expect(removed.data.links).toEqual([]);
+    expect(removed.data.ports.filter((p) => p.deviceId === 'a')).toEqual([]);
+
+    const undone = await change(removed.inverse);
+    const sorted = (data: NetworkData) =>
+      Object.fromEntries(Object.entries(data).map(([k, rows]) => [k, [...rows].sort((x, y) => x.id.localeCompare(y.id))]));
+    expect(sorted(undone.data)).toEqual(sorted(before));
+
+    const redone = await change(undone.inverse);
+    expect(redone.data).toEqual(removed.data);
+  });
+
+  test('an update only touches the given fields and stores a normalised MAC', async () => {
+    const result = await change([{ op: 'update', table: 'ports', id: 'a1', changes: { mac: 'aabbccddeeff' } }]);
+    expect(result.data.ports.find((p) => p.id === 'a1')).toMatchObject({ mac: 'AA:BB:CC:DD:EE:FF', name: 'a1' });
+    expect(result.inverse).toEqual([{ op: 'update', table: 'ports', id: 'a1', changes: { mac: null } }]);
+  });
+
+  test('a failing operation rolls back the whole change', async () => {
+    const before = await getState();
+    const response = await post([...device('d'), { op: 'update', table: 'ports', id: 'a1', changes: { mac: 'nope' } }]);
+    expect(response.statusCode).toBe(422);
+    expect(await getState()).toEqual(before);
+  });
+
+  test('rejects stale revisions, duplicate port names and malformed requests', async () => {
+    expect((await post(device('d'), 0)).statusCode).toBe(409);
+    expect((await post([{ op: 'update', table: 'ports', id: 'aw', changes: { name: 'A1' } }])).statusCode).toBe(422);
+    expect((await post([{ op: 'delete', table: 'canvases', id: 'main' } as never])).statusCode).toBe(400);
+  });
+});
+
+describe('host and origin checks', () => {
+  test('accepts IP addresses and local names only', () => {
+    for (const host of ['192.168.1.10:8080', 'localhost:8080', '[fe80::1]:80', 'nas', 'nas.lan', 'net.home.arpa']) {
+      expect(isLocalHost(host), host).toBe(true);
+    }
+    for (const host of [undefined, 'evil.com', '192.168.1.10.evil.com', 'local.evil.com:8080']) {
+      expect(isLocalHost(host), host).toBe(false);
+    }
+    expect(isLocalHost('net.example.com', ['net.example.com'])).toBe(true);
+  });
+
+  test('refuses writes from another website', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/changes',
+      headers: { origin: 'https://evil.com' },
+      payload: { baseRevision: 0, operations: device('x') },
+    });
+    expect(response.statusCode).toBe(403);
+  });
+});
+
+describe('migrations', () => {
+  function addMigration(sql: string): string {
+    const migrations = path.join(dir, 'migrations');
+    fs.cpSync('drizzle', migrations, { recursive: true });
+    const journalFile = path.join(migrations, 'meta/_journal.json');
+    const journal = JSON.parse(fs.readFileSync(journalFile, 'utf8'));
+    journal.entries.push({ idx: 99, version: '6', when: Date.now() + 1000, tag: '9999_test', breakpoints: true });
+    fs.writeFileSync(journalFile, JSON.stringify(journal));
+    fs.writeFileSync(path.join(migrations, '9999_test.sql'), sql);
+    return migrations;
+  }
+  const backups = () => (fs.existsSync(path.join(dir, 'backups')) ? fs.readdirSync(path.join(dir, 'backups')) : []);
+
+  test('only a pending migration creates a backup, holding the old data', async () => {
+    await change(device('a'));
+    db.$client.close();
+    db = openDatabase({ dataDir: dir, migrationsDir: 'drizzle' });
+    expect(backups()).toEqual([]);
+
+    db.$client.close();
+    db = openDatabase({ dataDir: dir, migrationsDir: addMigration('ALTER TABLE devices ADD extra text;') });
+    expect(backups()).toHaveLength(1);
+    const copy = new Database(path.join(dir, 'backups', backups()[0]!), { readonly: true });
+    expect(copy.prepare('SELECT * FROM devices').all()).toEqual([{ id: 'a', name: 'a', type: 'other', notes: '' }]);
+    copy.close();
+  });
+
+  test('does not migrate when the backup fails', () => {
+    db.$client.close();
+    fs.writeFileSync(path.join(dir, 'backups'), 'in the way');
+    expect(() => openDatabase({ dataDir: dir, migrationsDir: addMigration('DROP TABLE links;') })).toThrow();
+    db = openDatabase({ dataDir: dir, migrationsDir: 'drizzle' });
+    expect(db.$client.prepare('SELECT count(*) AS n FROM links').get()).toEqual({ n: 0 });
+  });
+
+  test('refuses a database from a newer version', () => {
+    db.$client.close();
+    openDatabase({ dataDir: dir, migrationsDir: addMigration('ALTER TABLE devices ADD extra text;') }).$client.close();
+    expect(() => openDatabase({ dataDir: dir, migrationsDir: 'drizzle' })).toThrow(/newer version/);
+    db = openDatabase({ dataDir: dir, migrationsDir: path.join(dir, 'migrations') });
+  });
+});

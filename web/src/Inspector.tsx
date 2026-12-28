@@ -4,6 +4,7 @@ import {
 } from '../../shared/model.ts';
 import { linksOfPorts, mediumOf } from '../../shared/rules.ts';
 import { createVlanLookup } from '../../shared/vlans.ts';
+import { DeviceAddresses } from './DeviceAddresses.tsx';
 import { CheckboxList, SelectField, TextField, VlanSelect } from './fields.tsx';
 import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
 import { commit, describeLink, newId, requestDelete, useApp } from './store.ts';
@@ -18,7 +19,7 @@ export function Inspector() {
   const isSingleLink = linkIds.length === 1 && deviceIds.length === 0 && data.links.some((link) => link.id === linkIds[0]);
 
   return (
-    <aside className="inspector" aria-label="Properties">
+    <aside className={deviceIds.length + linkIds.length > 0 ? 'inspector' : 'inspector idle'} aria-label="Properties">
       {device ? (
         <DevicePanel key={device.id} device={device} data={data} />
       ) : isSingleLink ? (
@@ -58,6 +59,8 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
       <TextField label="Name" value={device.name} required maxLength={100} onCommit={(name) => update({ name })} />
       <SelectField label="Type" value={device.type} options={DEVICE_TYPES} labels={DEVICE_TYPE_LABELS} onChange={(type) => type && void update({ type })} />
       <TextField label="Notes" value={device.notes} multiline maxLength={5000} onCommit={(notes) => update({ notes })} />
+
+      <DeviceAddresses device={device} data={data} />
 
       <div className="section-title">
         <h3>Ports</h3>

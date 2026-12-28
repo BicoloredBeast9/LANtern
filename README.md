@@ -3,7 +3,7 @@
 A self-hosted canvas to draw and document your home network. You enter everything by hand: the app
 does not scan your network or talk to your devices.
 
-Available now: device library, ports, connections, VLANs, SSIDs and undo/redo. IP management, search and
+Available now: device library, ports, connections, VLANs, SSIDs, IP management and undo/redo. Search and
 JSON export/import are planned.
 
 ## Install
@@ -86,12 +86,26 @@ Devices that are already on the canvas do not change.
 ## VLANs and Wi-Fi
 
 - Add VLANs on the **VLANs** tab. The filter button highlights the connections that carry a VLAN.
-- Assign them per port: select a port on the canvas and choose its untagged and tagged VLANs.
+- Assign a VLAN by dragging it onto a port, device or connection, or with **Assign to ports**. You can also
+  select a port on the canvas and choose its untagged and tagged VLANs there.
+- Drag an SSID onto the access point that broadcasts it, or onto a Wi-Fi connection that uses it.
 - Add SSIDs on the **Wi-Fi** tab, with their VLAN and the access points that broadcast them. Then select a
   Wi-Fi connection to choose its SSID. Wi-Fi passwords are not stored.
 - A connection has the colour of its untagged VLAN, or of its tagged VLAN if it carries only that one.
 - You get a warning when the VLANs on both ends differ. A port without any VLAN counts as "not filled in"
   and gives no warning.
+
+## IP addresses
+
+- Add subnets on the **IP** tab, with a gateway, a VLAN and pools. **Show addresses** lists used addresses
+  and free ranges.
+- Give a device an IP address with **Add IP** on its tile, or by dragging a subnet onto it. The app suggests
+  a free address outside the dynamic pools, which you can change.
+- Types: _static_ is set on the device itself, _DHCP reservation_ is handed out by the DHCP server as a fixed
+  address, and _dynamic_ comes from a pool. Only a dynamic address may be left empty.
+- You get a warning for duplicate addresses, overlapping pools or subnets, a static address in a dynamic
+  pool, and addresses, pools or gateways that do not fit their subnet. Warnings never block saving.
+- Only IPv4 is supported.
 
 ## Development
 

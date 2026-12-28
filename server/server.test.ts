@@ -170,6 +170,49 @@ describe('VLANs and SSIDs', () => {
   });
 });
 
+describe('IP management', () => {
+  const insert = (table: 'vlans' | 'subnets' | 'pools' | 'ipAssignments', row: Record<string, unknown>): Operations[number] =>
+    ({ op: 'insert', table, row });
+  const ipOf = (id: string, address: string | null, type = 'static') =>
+    insert('ipAssignments', { id, deviceId: 'a', subnetId: 'net', address, type });
+
+  beforeEach(async () => {
+    await change([
+      ...device('a'),
+      insert('vlans', { id: 'v', vid: 10, name: 'Main', color: '#336699' }),
+      insert('subnets', { id: 'net', cidr: '192.168.88.7/24', gateway: '192.168.88.1', vlanId: 'v' }),
+      insert('pools', { id: 'p', subnetId: 'net', start: '192.168.88.100', end: '192.168.88.200', type: 'dynamic' }),
+      ipOf('ip10', '192.168.88.10'), ipOf('ip9', '192.168.88.9'), ipOf('unknown', null, 'dynamic'),
+    ]);
+  });
+
+  test('stores the network address and sorts addresses numerically', async () => {
+    const { data } = await getState();
+    expect(data.subnets[0]!.cidr).toBe('192.168.88.0/24');
+    expect(data.ipAssignments.map((item) => item.id)).toEqual(['ip9', 'ip10', 'unknown']);
+  });
+
+  test.each([
+    ['subnets', 'net'],
+    ['devices', 'a'],
+    ['vlans', 'v'],
+  ] as const)('deleting from %s clears every reference and undo restores them', async (table, id) => {
+    const before = (await getState()).data;
+    const removed = await change([{ op: 'delete', table, id }]);
+    expect(JSON.stringify(removed.data)).not.toContain(`"${id}"`);
+    expect((await change(removed.inverse)).data).toEqual(before);
+  });
+
+  test('refuses invalid values, but allows conflicts that only give a warning', async () => {
+    const message = async (operation: Operations[number]) => (await post([operation])).json().message;
+    expect(await message(ipOf('x', '192.168.88.300'))).toMatch('must look like');
+    expect(await message(ipOf('x', null))).toMatch('without an IP address');
+    expect(await message(insert('subnets', { id: 'x', cidr: '10.0.0.0', gateway: null, vlanId: null }))).toMatch('must look like');
+    expect(await message(insert('pools', { id: 'x', subnetId: 'net', start: '192.168.88.9', end: '192.168.88.8', type: 'static' }))).toMatch('ends before');
+    await change([ipOf('duplicate', '192.168.88.10'), ipOf('in-pool', '192.168.88.150')]);
+  });
+});
+
 describe('host and origin checks', () => {
   test('accepts IP addresses and local names only', () => {
     for (const host of ['192.168.1.10:8080', 'localhost:8080', '[fe80::1]:80', 'nas', 'nas.lan', 'net.home.arpa']) {

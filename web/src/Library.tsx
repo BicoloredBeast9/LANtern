@@ -1,8 +1,7 @@
 import { useReactFlow } from '@xyflow/react';
+import { draggable } from './drag.ts';
 import { DEVICE_TYPE_LABELS, Icon } from './icons.tsx';
 import { addDevice, freeSpot, useApp } from './store.ts';
-
-export const TEMPLATE_MIME = 'application/x-device-template';
 
 export function Library() {
   const library = useApp((state) => state.library);
@@ -24,11 +23,7 @@ export function Library() {
           <li key={template.id}>
             <button
               type="button"
-              draggable
-              onDragStart={(event) => {
-                event.dataTransfer.setData(TEMPLATE_MIME, template.id);
-                event.dataTransfer.effectAllowed = 'copy';
-              }}
+              {...draggable('template', template.id)}
               onClick={() => void addDevice(template, freeSpot(centreOfCanvas(), template.ports.length))}
             >
               <Icon name={template.type} size={20} />

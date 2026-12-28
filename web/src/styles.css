@@ -50,7 +50,7 @@ textarea { resize: vertical; }
 
 .loading { height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 12px; }
 .app {
-  height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / 264px minmax(0, 1fr) 300px;
+  height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / 300px minmax(0, 1fr) 300px;
   grid-template-areas: 'topbar topbar topbar' 'side canvas inspector';
 }
 .topbar { grid-area: topbar; display: flex; align-items: center; gap: 4px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -106,8 +106,9 @@ dialog form { display: grid; gap: 12px; }
 .port-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .port-info { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .poe { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--poe); }
-.device .add-ports { width: 100%; padding: 6px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; background: none; color: var(--muted); font-size: 13px; }
-.device .add-ports:hover { background: var(--raised); color: var(--text); }
+.device footer { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.device footer button { padding: 6px; border: 0; border-radius: 0 0 7px 7px; background: none; color: var(--muted); font-size: 13px; }
+.device footer button:hover:not(:disabled) { background: var(--raised); color: var(--text); }
 
 .react-flow__handle { width: 12px; height: 12px; border: 2px solid var(--cable); border-radius: 3px; background: var(--surface); }
 .react-flow__handle::after { content: ''; position: absolute; inset: -8px; }
@@ -125,7 +126,7 @@ dialog form { display: grid; gap: 12px; }
 .react-flow__edge-textbg { fill: var(--canvas); }
 .react-flow__controls-button { padding: 5px; border-width: 0 0 1px; border-radius: 0; }
 
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-bottom: 12px; padding: 3px; border-radius: 8px; background: var(--canvas); }
+.tabs { display: grid; grid-template-columns: repeat(4, auto); gap: 2px; margin-bottom: 12px; padding: 3px; border-radius: 8px; background: var(--canvas); }
 .tabs button { padding: 5px; border-color: transparent; background: none; }
 .tabs button[aria-pressed='true'] { border-color: var(--line); background: var(--surface); font-weight: 600; }
 .side-panel .port-list { margin-top: 10px; }
@@ -152,3 +153,45 @@ input[type='color'] { height: 34px; padding: 3px; cursor: pointer; }
 
 .react-flow__edge.dimmed { opacity: 0.15; }
 .has-problem .react-flow__edge-text { fill: var(--warning); font-weight: 600; }
+
+.device header div { flex: 1; }
+.device header .device-warning { display: flex; }
+.device header .device-warning .icon { color: var(--warning); }
+.port-toggle small { display: inline-flex; align-items: center; }
+.port-form .section-title { margin-top: 2px; }
+.pool { display: grid; gap: 8px; padding: 8px 0 10px; border-top: 1px solid var(--line); }
+.pool-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+
+dialog.wide { width: min(680px, calc(100vw - 32px)); }
+.address-bar { display: flex; height: 22px; margin: 12px 0 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; }
+.address-bar i { flex: 1 0 0; min-width: 0; }
+.address-bar i.used { min-width: 2px; }
+i.none { background: var(--raised); }
+i.dynamic { background: light-dark(#b9d9ee, #29516c); }
+i.static { background: light-dark(#c4e3cb, #2c573a); }
+i.used { background: var(--text); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 13px; }
+.legend i { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border: 1px solid var(--line); border-radius: 3px; vertical-align: -1px; }
+.pool-summary { margin-top: 10px; font-size: 13px; }
+.table-area { max-height: 45vh; margin: 12px 0; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 500; }
+th, td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+td small, tr.free { color: var(--muted); }
+button.link { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; text-align: left; }
+
+.side-panel [draggable='true'] { cursor: grab; }
+.device li[data-drop], .react-flow__node[data-drop] .device { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--raised); }
+.react-flow__edge[data-drop] .react-flow__edge-path { stroke: var(--accent) !important; stroke-width: 5; }
+
+.assign-list { max-height: 50vh; overflow-y: auto; }
+.assign-list section + section { margin-top: 14px; }
+.assign-list label { display: grid; grid-template-columns: 1fr 150px; align-items: center; gap: 10px; padding: 4px 0; }
+.assign-list small { color: var(--muted); }
+
+/* On a narrow window the properties float over the canvas, and only when something is selected. */
+@media (max-width: 1000px) {
+  .app { grid-template-columns: 250px minmax(0, 1fr); grid-template-areas: 'topbar topbar' 'side canvas'; }
+  .inspector { grid-area: canvas; justify-self: end; z-index: 5; width: min(290px, 100%); box-shadow: -4px 0 16px rgb(0 0 0 / 0.15); }
+  .inspector.idle { display: none; }
+}

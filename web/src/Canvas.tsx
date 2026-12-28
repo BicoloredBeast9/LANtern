@@ -3,7 +3,8 @@ import { useCallback, type DragEvent } from 'react';
 import type { Operation } from '../../shared/model.ts';
 import { connectionProblem } from '../../shared/rules.ts';
 import { DeviceNode } from './DeviceNode.tsx';
-import { TEMPLATE_MIME } from './Library.tsx';
+import { addAddress, dropSsid, dropVlan } from './assign.ts';
+import { dragId, dragKind, dropTarget, highlight } from './drag.ts';
 import { addDevice, commit, newId, useApp, type DeviceNode as DeviceNodeType, type LinkEdge } from './store.ts';
 
 const nodeTypes = { device: DeviceNode };
@@ -39,11 +40,32 @@ export function Canvas() {
     void commit([{ op: 'insert', table: 'links', row: { id: newId(), portAId: sourceHandle, portBId: targetHandle, cableType: null, ssidId: null } }]);
   }
 
-  function drop(event: DragEvent) {
-    const template = useApp.getState().library.find((item) => item.id === event.dataTransfer.getData(TEMPLATE_MIME));
-    if (!template) return;
+  function dragOver(event: DragEvent) {
+    const kind = dragKind(event);
+    if (!kind) return;
     event.preventDefault();
-    void addDevice(template, screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+    highlight(dropTarget(event, kind));
+  }
+
+  function drop(event: DragEvent) {
+    highlight(null);
+    const kind = dragKind(event);
+    if (!kind) return;
+    event.preventDefault();
+    const id = dragId(event, kind);
+    if (kind === 'template') {
+      const template = useApp.getState().library.find((item) => item.id === id);
+      if (template) void addDevice(template, screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+      return;
+    }
+    const element = event.target as Element;
+    const portId = element.closest('[data-port]')?.getAttribute('data-port') ?? undefined;
+    const deviceId = element.closest('.react-flow__node')?.getAttribute('data-id') ?? undefined;
+    const linkId = element.closest('.react-flow__edge')?.getAttribute('data-id') ?? undefined;
+    if (kind === 'vlan') dropVlan(id, portId ? { portId } : { deviceId, linkId });
+    else if (kind === 'ssid') void dropSsid(id, { deviceId, linkId });
+    else if (deviceId) void addAddress(deviceId, id);
+    else useApp.setState({ error: 'Drop a subnet on a device to give it an IP address.' });
   }
 
   return (
@@ -63,9 +85,8 @@ export function Canvas() {
         if (isValid || !toHandle || fromHandle?.id === toHandle.id) return;
         useApp.setState({ error: problemBetween(fromHandle?.id, toHandle.id) });
       }}
-      onDragOver={(event) => {
-        if (event.dataTransfer.types.includes(TEMPLATE_MIME)) event.preventDefault();
-      }}
+      onDragOver={dragOver}
+      onDragLeave={() => highlight(null)}
       onDrop={drop}
       connectionLineStyle={{ stroke: 'var(--accent)', strokeWidth: 2 }}
       deleteKeyCode={null}

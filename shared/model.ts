@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { formatCidr, formatIp, parseCidr, parseIp } from './ipv4.ts';
 
 export const DEVICE_TYPES = [
   'router', 'switch', 'access-point', 'modem', 'server', 'vm', 'pc', 'laptop', 'phone', 'other',
@@ -8,6 +9,8 @@ export const PORT_SPEEDS = ['10M', '100M', '1G', '2.5G', '5G', '10G', '25G', '40
 export const POE_MODES = ['none', 'in', 'out', 'in/out'] as const;
 export const CABLE_TYPES = ['Cat5e', 'Cat6', 'Cat6a', 'Cat7', 'Cat8', 'Fiber', 'DAC', 'Other'] as const;
 export const WIFI_BANDS = ['2.4 GHz', '5 GHz', '2.4 + 5 GHz'] as const;
+export const POOL_TYPES = ['dynamic', 'static'] as const;
+export const ASSIGNMENT_TYPES = ['static', 'dhcp-reservation', 'dynamic'] as const;
 
 export type DeviceType = (typeof DEVICE_TYPES)[number];
 export type PortType = (typeof PORT_TYPES)[number];
@@ -32,6 +35,19 @@ const mac = z.string().nullable().transform((value, ctx) => {
   const normalized = normalizeMac(value);
   if (normalized) return normalized;
   ctx.addIssue({ code: 'custom', message: 'MAC address must look like AA:BB:CC:DD:EE:FF' });
+  return z.NEVER;
+});
+
+const ipAddress = z.string().transform((value, ctx) => {
+  const parsed = parseIp(value);
+  if (parsed !== null) return formatIp(parsed);
+  ctx.addIssue({ code: 'custom', message: 'The IP address must look like 192.168.1.10' });
+  return z.NEVER;
+});
+const cidr = z.string().transform((value, ctx) => {
+  const parsed = parseCidr(value);
+  if (parsed) return formatCidr(parsed);
+  ctx.addIssue({ code: 'custom', message: 'The subnet must look like 192.168.1.0/24' });
   return z.NEVER;
 });
 
@@ -75,6 +91,16 @@ export const ssidSchema = z.strictObject({
   band: z.enum(WIFI_BANDS),
 });
 export const ssidAccessPointSchema = z.strictObject({ id, ssidId: id, deviceId: id });
+export const subnetSchema = z.strictObject({ id, cidr, gateway: ipAddress.nullable(), vlanId: id.nullable() });
+export const poolSchema = z.strictObject({ id, subnetId: id, start: ipAddress, end: ipAddress, type: z.enum(POOL_TYPES) });
+export const ipAssignmentSchema = z.strictObject({
+  id,
+  deviceId: id,
+  subnetId: id,
+  /** Only a dynamic assignment may have no address, because it is often unknown. */
+  address: ipAddress.nullable(),
+  type: z.enum(ASSIGNMENT_TYPES),
+});
 
 export type Canvas = z.infer<typeof canvasSchema>;
 export type Device = z.infer<typeof deviceSchema>;
@@ -85,6 +111,9 @@ export type Vlan = z.infer<typeof vlanSchema>;
 export type PortTaggedVlan = z.infer<typeof portTaggedVlanSchema>;
 export type Ssid = z.infer<typeof ssidSchema>;
 export type SsidAccessPoint = z.infer<typeof ssidAccessPointSchema>;
+export type Subnet = z.infer<typeof subnetSchema>;
+export type Pool = z.infer<typeof poolSchema>;
+export type IpAssignment = z.infer<typeof ipAssignmentSchema>;
 
 export interface NetworkData {
   canvases: Canvas[];
@@ -96,6 +125,9 @@ export interface NetworkData {
   portTaggedVlans: PortTaggedVlan[];
   ssids: Ssid[];
   ssidAccessPoints: SsidAccessPoint[];
+  subnets: Subnet[];
+  pools: Pool[];
+  ipAssignments: IpAssignment[];
 }
 
 export interface StateResponse {
@@ -113,6 +145,9 @@ export const rowSchemas = {
   portTaggedVlans: portTaggedVlanSchema,
   ssids: ssidSchema,
   ssidAccessPoints: ssidAccessPointSchema,
+  subnets: subnetSchema,
+  pools: poolSchema,
+  ipAssignments: ipAssignmentSchema,
 } as const;
 
 export type EditableTable = keyof typeof rowSchemas;
@@ -126,6 +161,9 @@ export interface TableRows {
   portTaggedVlans: PortTaggedVlan;
   ssids: Ssid;
   ssidAccessPoints: SsidAccessPoint;
+  subnets: Subnet;
+  pools: Pool;
+  ipAssignments: IpAssignment;
 }
 
 export type Operation = {

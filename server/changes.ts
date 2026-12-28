@@ -1,6 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { rowSchemas, type ChangeRequest, type ChangeResponse, type EditableTable, type NetworkData, type StateResponse } from '../shared/model.ts';
+import { compareAssignments, comparePools, compareSubnets } from '../shared/ip.ts';
 import { findRuleViolation } from '../shared/rules.ts';
 import type { Db } from './db/open.ts';
 import * as schema from './db/schema.ts';
@@ -22,6 +23,7 @@ const references: Partial<Record<EditableTable, { table: EditableTable; field: s
     { table: 'ports', field: 'deviceId', onDelete: 'delete' },
     { table: 'positions', field: 'deviceId', onDelete: 'delete' },
     { table: 'ssidAccessPoints', field: 'deviceId', onDelete: 'delete' },
+    { table: 'ipAssignments', field: 'deviceId', onDelete: 'delete' },
   ],
   ports: [
     { table: 'links', field: 'portAId', onDelete: 'delete' },
@@ -32,10 +34,15 @@ const references: Partial<Record<EditableTable, { table: EditableTable; field: s
     { table: 'ports', field: 'untaggedVlanId', onDelete: 'clear' },
     { table: 'portTaggedVlans', field: 'vlanId', onDelete: 'delete' },
     { table: 'ssids', field: 'vlanId', onDelete: 'clear' },
+    { table: 'subnets', field: 'vlanId', onDelete: 'clear' },
   ],
   ssids: [
     { table: 'links', field: 'ssidId', onDelete: 'clear' },
     { table: 'ssidAccessPoints', field: 'ssidId', onDelete: 'delete' },
+  ],
+  subnets: [
+    { table: 'pools', field: 'subnetId', onDelete: 'delete' },
+    { table: 'ipAssignments', field: 'subnetId', onDelete: 'delete' },
   ],
 };
 
@@ -52,6 +59,9 @@ export function readState(db: Db): StateResponse {
       portTaggedVlans: db.select().from(schema.portTaggedVlans).all(),
       ssids: db.select().from(schema.ssids).orderBy(asc(schema.ssids.name)).all(),
       ssidAccessPoints: db.select().from(schema.ssidAccessPoints).all(),
+      subnets: db.select().from(schema.subnets).all().sort(compareSubnets as never),
+      pools: db.select().from(schema.pools).all().sort(comparePools as never),
+      ipAssignments: db.select().from(schema.ipAssignments).all().sort(compareAssignments as never),
     } as NetworkData,
   };
 }

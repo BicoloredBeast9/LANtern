@@ -2,6 +2,7 @@ import '@xyflow/react/style.css';
 import { ReactFlowProvider } from '@xyflow/react';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AssignVlanDialog } from './AssignVlanDialog.tsx';
 import { Canvas } from './Canvas.tsx';
 import { AddPortsDialog, ConfirmDialog, WarningsDialog } from './dialogs.tsx';
 import { Icon } from './icons.tsx';
@@ -32,7 +33,7 @@ function Toolbar() {
   const canUndo = useApp((state) => state.undoStack.length > 0);
   const canRedo = useApp((state) => state.redoStack.length > 0);
   const title = useApp((state) => state.data?.canvases[0]?.name);
-  const warnings = useApp((state) => state.edges.filter((edge) => edge.data!.problems.length > 0).length);
+  const warnings = useApp((state) => state.warnings.length);
   const [showWarnings, setShowWarnings] = useState(false);
   return (
     <header className="topbar">
@@ -41,7 +42,7 @@ function Toolbar() {
       <button type="button" className="icon-button" onClick={() => void redo()} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo"><Icon name="redo" /></button>
       {warnings > 0 && (
         <button type="button" className="warning-button" onClick={() => setShowWarnings(true)}>
-          <Icon name="warning" size={16} /> {warnings} {warnings === 1 ? 'connection' : 'connections'} with warnings
+          <Icon name="warning" size={16} /> {warnings} {warnings === 1 ? 'warning' : 'warnings'}
         </button>
       )}
       {showWarnings && <WarningsDialog onClose={() => setShowWarnings(false)} />}
@@ -110,6 +111,7 @@ function App() {
       </div>
       <AddPortsDialog />
       <ConfirmDialog />
+      <AssignVlanDialog />
     </ReactFlowProvider>
   );
 }

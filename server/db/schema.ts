@@ -91,3 +91,34 @@ export const ssidAccessPoints = sqliteTable(
   },
   (table) => [uniqueIndex('ssid_access_points_ssid_device').on(table.ssidId, table.deviceId)],
 );
+
+export const subnets = sqliteTable('subnets', {
+  id: text().primaryKey(),
+  cidr: text().notNull(),
+  gateway: text(),
+  vlanId: text('vlan_id').references(() => vlans.id),
+});
+
+export const pools = sqliteTable(
+  'pools',
+  {
+    id: text().primaryKey(),
+    subnetId: text('subnet_id').notNull().references(() => subnets.id),
+    start: text().notNull(),
+    end: text().notNull(),
+    type: text().notNull(),
+  },
+  (table) => [index('pools_subnet').on(table.subnetId)],
+);
+
+export const ipAssignments = sqliteTable(
+  'ip_assignments',
+  {
+    id: text().primaryKey(),
+    deviceId: text('device_id').notNull().references(() => devices.id),
+    subnetId: text('subnet_id').notNull().references(() => subnets.id),
+    address: text(),
+    type: text().notNull(),
+  },
+  (table) => [index('ip_assignments_device').on(table.deviceId), index('ip_assignments_subnet').on(table.subnetId)],
+);

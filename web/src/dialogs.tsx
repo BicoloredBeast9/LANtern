@@ -1,23 +1,13 @@
 import { useReactFlow } from '@xyflow/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { POE_MODES, PORT_SPEEDS, PORT_TYPES, type Operation, type Port, type PortType } from '../../shared/model.ts';
 import { mediumOf, nextStartNumber } from '../../shared/rules.ts';
+import { Dialog } from './Dialog.tsx';
 import { Field, SelectField } from './fields.tsx';
 import { POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
-import { commit, describeLink, newId, selectLink, useApp, type LinkEdge } from './store.ts';
+import { commit, newId, selectDevices, selectLink, useApp, type Warning } from './store.ts';
 
 const MAX_PORTS = 128;
-
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => ref.current?.showModal(), []);
-  return (
-    <dialog ref={ref} onClose={onClose} aria-label={title}>
-      <h2>{title}</h2>
-      {children}
-    </dialog>
-  );
-}
 
 export function ConfirmDialog() {
   const confirmation = useApp((state) => state.confirmation);
@@ -124,28 +114,35 @@ function AddPortsForm({ deviceId }: { deviceId: string }) {
 }
 
 export function WarningsDialog({ onClose }: { onClose: () => void }) {
-  const data = useApp((state) => state.data)!;
-  const edges = useApp((state) => state.edges);
+  const warnings = useApp((state) => state.warnings);
   const { fitView } = useReactFlow();
-  const withProblems = edges.filter((edge) => edge.data!.problems.length > 0);
 
-  function show(edge: LinkEdge) {
+  function show({ target }: Warning) {
     onClose();
-    selectLink(edge.id);
-    void fitView({ nodes: [{ id: edge.source }, { id: edge.target }], maxZoom: 1, padding: '80px', duration: 300 });
+    if ('subnetId' in target) return useApp.setState({ panel: 'ip', openSubnetId: target.subnetId });
+    let nodeIds: string[];
+    if ('linkId' in target) {
+      selectLink(target.linkId);
+      const edge = useApp.getState().edges.find((item) => item.id === target.linkId)!;
+      nodeIds = [edge.source, edge.target];
+    } else {
+      selectDevices(target.deviceIds);
+      nodeIds = target.deviceIds;
+    }
+    void fitView({ nodes: nodeIds.map((id) => ({ id })), maxZoom: 1, padding: '80px', duration: 300 });
   }
 
   return (
     <Dialog title="Warnings" onClose={onClose}>
-      {withProblems.length === 0 && <p>There are no warnings.</p>}
+      {warnings.length === 0 && <p>There are no warnings.</p>}
       <ul className="warnings">
-        {withProblems.map((edge) => (
-          <li key={edge.id}>
+        {warnings.map((warning) => (
+          <li key={warning.title + warning.message}>
             <div>
-              <strong>{describeLink(data, edge.id)}</strong>
-              {edge.data!.problems.map((problem) => <p key={problem}>{problem}</p>)}
+              <strong>{warning.title}</strong>
+              <p>{warning.message}</p>
             </div>
-            <button type="button" onClick={() => show(edge)}>Show</button>
+            <button type="button" onClick={() => show(warning)}>Show</button>
           </li>
         ))}
       </ul>

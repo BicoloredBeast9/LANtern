@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { WIFI_BANDS, type NetworkData, type Ssid, type Vlan } from '../../shared/model.ts';
 import { nextVid } from '../../shared/vlans.ts';
+import { canBroadcast } from './assign.ts';
+import { draggable } from './drag.ts';
 import { CheckboxList, ColorField, SelectField, TextField, VlanSelect } from './fields.tsx';
 import { Icon } from './icons.tsx';
 import { commit, newId, requestDelete, setVlanFilter, useApp } from './store.ts';
@@ -21,7 +23,7 @@ export function VlanList() {
 
   return (
     <>
-      <p className="hint">{data.vlans.length === 0 ? 'No VLANs yet. Add one, then assign it to ports and SSIDs.' : 'Use the filter button to highlight the connections of one VLAN.'}</p>
+      <p className="hint">{data.vlans.length === 0 ? 'No VLANs yet. Add one, then assign it to ports and SSIDs.' : 'Drag a VLAN onto a port, device or connection to assign it. The filter button highlights its connections.'}</p>
       <ul className="port-list">
         {data.vlans.map((vlan) => {
           const open = vlan.id === openId;
@@ -29,7 +31,7 @@ export function VlanList() {
           return (
             <li key={vlan.id} className={open ? 'open' : undefined}>
               <div className="port-row">
-                <button type="button" className="port-toggle" aria-expanded={open} onClick={() => setOpenId(open ? null : vlan.id)}>
+                <button type="button" className="port-toggle" aria-expanded={open} {...draggable('vlan', vlan.id)} onClick={() => setOpenId(open ? null : vlan.id)}>
                   <span><i className="swatch" style={{ background: vlan.color }} />{vlan.vid} {vlan.name}</span>
                 </button>
                 <button type="button" className="icon-button" aria-pressed={filtered} title="Highlight this VLAN on the canvas"
@@ -49,8 +51,12 @@ export function VlanList() {
 
 function VlanForm({ vlan }: { vlan: Vlan }) {
   const update = (changes: Partial<Omit<Vlan, 'id'>>) => commit([{ op: 'update', table: 'vlans', id: vlan.id, changes }]);
+  const assign = () => useApp.setState((state) => ({
+    assignVlan: { vlanId: vlan.id, deviceIds: state.data!.devices.map((device) => device.id), preselected: [] },
+  }));
   return (
     <div className="port-form">
+      <button type="button" className="primary" onClick={assign}>Assign to ports</button>
       <TextField label="VLAN ID" value={String(vlan.vid)} required maxLength={4}
         onCommit={async (text) => {
           if (!/^\d+$/.test(text.trim())) {
@@ -77,7 +83,7 @@ export function SsidList() {
 
   return (
     <>
-      <p className="hint">{data.ssids.length === 0 ? 'No SSIDs yet. Wi-Fi passwords are never stored here.' : 'Choose the SSID of a Wi-Fi connection by selecting it on the canvas.'}</p>
+      <p className="hint">{data.ssids.length === 0 ? 'No SSIDs yet. Wi-Fi passwords are never stored here.' : 'Drag an SSID onto an access point that broadcasts it, or onto a Wi-Fi connection that uses it.'}</p>
       <ul className="port-list">
         {data.ssids.map((ssid) => {
           const open = ssid.id === openId;
@@ -85,7 +91,7 @@ export function SsidList() {
           return (
             <li key={ssid.id} className={open ? 'open' : undefined}>
               <div className="port-row">
-                <button type="button" className="port-toggle" aria-expanded={open} onClick={() => setOpenId(open ? null : ssid.id)}>
+                <button type="button" className="port-toggle" aria-expanded={open} {...draggable('ssid', ssid.id)} onClick={() => setOpenId(open ? null : ssid.id)}>
                   <span>{vlan && <i className="swatch" style={{ background: vlan.color }} />}{ssid.name}</span>
                   <small>{vlan ? `VLAN ${vlan.vid}` : 'No VLAN'}</small>
                 </button>
@@ -100,15 +106,12 @@ export function SsidList() {
   );
 }
 
-/** Devices that normally only use Wi-Fi are not offered as access point. */
-const CLIENT_TYPES = ['pc', 'laptop', 'phone', 'vm'];
-
 function SsidForm({ ssid, data }: { ssid: Ssid; data: NetworkData }) {
   const update = (changes: Partial<Omit<Ssid, 'id'>>) => commit([{ op: 'update', table: 'ssids', id: ssid.id, changes }]);
   const rows = new Map(data.ssidAccessPoints.filter((item) => item.ssidId === ssid.id).map((item) => [item.deviceId, item.id]));
   const candidates = data.devices.filter((device) =>
     rows.has(device.id) ||
-    (!CLIENT_TYPES.includes(device.type) && data.ports.some((port) => port.deviceId === device.id && port.type === 'wifi')));
+    canBroadcast(data, device));
 
   return (
     <div className="port-form">

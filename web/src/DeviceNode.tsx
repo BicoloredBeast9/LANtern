@@ -2,11 +2,12 @@ import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflo
 import { memo, useEffect, useRef } from 'react';
 import { mediumOf } from '../../shared/rules.ts';
 import { label, type PortVlans } from '../../shared/vlans.ts';
+import { addAddress } from './assign.ts';
 import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
 import { selectDevice, useApp, type DeviceNode as DeviceNodeType } from './store.ts';
 
 export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<DeviceNodeType>) {
-  const { device, ports, sides, connected, vlans } = data;
+  const { device, ports, sides, connected, vlans, addresses, problems } = data;
   const openPortId = useApp((state) => state.openPortId);
 
   // Moving a connection point does not resize the tile, so React Flow has to be told. Not on mount:
@@ -26,14 +27,18 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
         <Icon name={device.type} size={20} />
         <div>
           <strong title={device.name}>{device.name}</strong>
-          <span>{DEVICE_TYPE_LABELS[device.type]}</span>
+          <span title={addresses.join('\n') || undefined}>
+            {addresses.length === 0 ? DEVICE_TYPE_LABELS[device.type] : addresses[0]}{addresses.length > 1 && ` +${addresses.length - 1}`}
+          </span>
         </div>
+        {problems.length > 0 && <i className="device-warning" title={problems.join('\n')}><Icon name="warning" size={16} /></i>}
       </header>
       {ports.length > 0 && (
         <ul>
           {ports.map((port) => (
             <li
               key={port.id}
+              data-port={port.id}
               className={port.id === openPortId ? 'open' : undefined}
               onClick={(event) => {
                 event.stopPropagation();
@@ -57,16 +62,14 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
           ))}
         </ul>
       )}
-      <button
-        type="button"
-        className="add-ports nodrag"
-        onClick={(event) => {
-          event.stopPropagation();
-          useApp.setState({ addPortsTo: id });
-        }}
-      >
-        <Icon name="plus" size={14} /> Add ports
-      </button>
+      <footer className="nodrag">
+        <button type="button" onClick={(event) => { event.stopPropagation(); useApp.setState({ addPortsTo: id }); }}>
+          <Icon name="plus" size={14} /> Add ports
+        </button>
+        <button type="button" onClick={(event) => { event.stopPropagation(); void addAddress(id); }}>
+          <Icon name="plus" size={14} /> Add IP
+        </button>
+      </footer>
     </div>
   );
 });

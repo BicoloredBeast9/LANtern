@@ -1,3 +1,4 @@
+import { parseIp } from './ipv4.ts';
 import type { NetworkData, Port, PortType } from './model.ts';
 
 const WIFI_PORT_VLAN = 'Wi-Fi ports get their VLANs from the SSIDs, not from the port.';
@@ -61,6 +62,13 @@ export function findRuleViolation(data: NetworkData): string | null {
     const port = portsById.get(portId);
     if (port?.type === 'wifi') return WIFI_PORT_VLAN;
     if (port?.untaggedVlanId === vlanId) return `A VLAN cannot be both tagged and untagged on ${port.name}.`;
+  }
+
+  for (const pool of data.pools) {
+    if (parseIp(pool.start)! > parseIp(pool.end)!) return `Pool ${pool.start} – ${pool.end} ends before it starts.`;
+  }
+  for (const { address, type } of data.ipAssignments) {
+    if (address === null && type !== 'dynamic') return 'Only a dynamic assignment can be saved without an IP address.';
   }
 
   const cabled = new Set<string>();

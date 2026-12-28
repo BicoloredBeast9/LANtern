@@ -2,13 +2,23 @@ import type { Edge, Node } from '@xyflow/react';
 import { create } from 'zustand';
 import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, NetworkData, Operation, Port, StateResponse } from '../../shared/model.ts';
 import { linksOfPorts, mediumOf, type Medium } from '../../shared/rules.ts';
+import { compareAssignments, findIpProblems } from '../../shared/ip.ts';
 import { createVlanLookup, label, type PortVlans } from '../../shared/vlans.ts';
+import type { VlanAssignment } from './AssignVlanDialog.tsx';
 
 export type Side = 'left' | 'right';
-export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans> }, 'device'>;
+export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans>; addresses: string[]; problems: string[] }, 'device'>;
 export type LinkEdge = Edge<{ medium: Medium; problems: string[] }>;
 
 type Operations = ChangeRequest['operations'];
+
+export interface Warning {
+  title: string;
+  message: string;
+  target: { linkId: string } | { deviceIds: string[] } | { subnetId: string };
+}
+
+export type Panel = 'devices' | 'vlans' | 'wifi' | 'ip';
 
 interface Confirmation {
   title: string;
@@ -28,6 +38,14 @@ interface AppState {
   addPortsTo: string | null;
   /** VLAN whose connections are highlighted. The others are dimmed. */
   vlanFilter: string | null;
+  panel: Panel;
+  /** Subnet that is opened in the IP panel. */
+  openSubnetId: string | null;
+  /** IP assignment that is opened in the inspector. */
+  openAssignmentId: string | null;
+  /** VLAN that is being assigned in the dialog. */
+  assignVlan: VlanAssignment | null;
+  warnings: Warning[];
   confirmation: Confirmation | null;
   library: DeviceTemplate[];
   libraryError: string | null;
@@ -46,6 +64,11 @@ export const useApp = create<AppState>(() => ({
   openPortId: null,
   addPortsTo: null,
   vlanFilter: null,
+  panel: 'devices',
+  openSubnetId: null,
+  openAssignmentId: null,
+  assignVlan: null,
+  warnings: [],
   confirmation: null,
   library: [],
   libraryError: null,
@@ -111,6 +134,7 @@ function syncGraph() {
   if (!data) return;
   const vlanFilter = data.vlans.some((vlan) => vlan.id === get().vlanFilter) ? get().vlanFilter : null;
   const vlanLookup = createVlanLookup(data);
+  const ipProblems = findIpProblems(data);
   const oldNodes = new Map(nodes.map((node) => [node.id, node]));
   const oldEdges = new Map(edges.map((edge) => [edge.id, edge]));
   const portsById = new Map(data.ports.map((port) => [port.id, port]));
@@ -149,6 +173,8 @@ function syncGraph() {
           sides,
           connected: ports.filter((port) => neighbours.has(port.id)).map((port) => port.id),
           vlans: Object.fromEntries(ports.map((port) => [port.id, vlanLookup.ofPort(port)])),
+          addresses: data.ipAssignments.filter((item) => item.deviceId === device.id).sort(compareAssignments).map((item) => item.address ?? 'DHCP'),
+          problems: ipProblems.filter((problem) => problem.deviceIds.includes(device.id)).map((problem) => problem.message),
         },
       }];
     }),
@@ -182,6 +208,16 @@ function syncGraph() {
     openPortId: openPortId && portsById.has(openPortId) ? openPortId : null,
     addPortsTo: addPortsTo && data.devices.some((device) => device.id === addPortsTo) ? addPortsTo : null,
   });
+  set((state) => ({
+    warnings: [
+      ...state.edges.flatMap((edge) => edge.data!.problems.map((message): Warning => (
+        { title: describeLink(data, edge.id), message, target: { linkId: edge.id } }
+      ))),
+      ...ipProblems.map(({ title, message, deviceIds, subnetId }): Warning => (
+        { title, message, target: deviceIds.length > 0 ? { deviceIds } : { subnetId } }
+      )),
+    ],
+  }));
 }
 
 export function setVlanFilter(vlanId: string | null) {
@@ -257,8 +293,12 @@ function step(from: 'undoStack' | 'redoStack', to: 'undoStack' | 'redoStack') {
 }
 
 export function selectDevice(deviceId: string, portId: string | null = null) {
+  selectDevices([deviceId], portId);
+}
+
+export function selectDevices(deviceIds: string[], portId: string | null = null) {
   set((state) => ({
-    nodes: state.nodes.map((node) => ({ ...node, selected: node.id === deviceId })),
+    nodes: state.nodes.map((node) => ({ ...node, selected: deviceIds.includes(node.id) })),
     edges: state.edges.map((edge) => ({ ...edge, selected: false })),
     openPortId: portId,
   }));
@@ -318,7 +358,7 @@ export function describeLink(data: NetworkData, linkId: string): string {
   return `${describePort(data, link.portAId)} – ${describePort(data, link.portBId)}`;
 }
 
-const DELETABLE = ['links', 'ports', 'devices', 'ssids', 'vlans'] as const;
+const DELETABLE = ['links', 'ports', 'devices', 'ssids', 'ipAssignments', 'pools', 'subnets', 'vlans'] as const;
 type Deletion = Partial<Record<(typeof DELETABLE)[number], string[]>>;
 
 /** Deletes items, asking first if anything else is affected. */
@@ -342,17 +382,28 @@ export function requestDelete(deletion: Deletion) {
 function nameOf(data: NetworkData, { table, id }: { table: (typeof DELETABLE)[number]; id: string }): string {
   if (table === 'links') return describeLink(data, id);
   if (table === 'vlans') return label(data.vlans.find((vlan) => vlan.id === id)!);
+  if (table === 'subnets') return `subnet ${data.subnets.find((subnet) => subnet.id === id)!.cidr}`;
+  if (table === 'pools') {
+    const pool = data.pools.find((item) => item.id === id)!;
+    return `pool ${pool.start} – ${pool.end}`;
+  }
+  if (table === 'ipAssignments') return data.ipAssignments.find((item) => item.id === id)!.address ?? 'dynamic address';
   return data[table].find((item) => item.id === id)!.name;
 }
 
 /** Describes what deleting these items does to other items. */
-function sideEffects(data: NetworkData, { links = [], ports = [], devices = [], ssids = [], vlans = [] }: Deletion): string[] {
+function sideEffects(data: NetworkData, { links = [], ports = [], devices = [], ssids = [], vlans = [], subnets = [] }: Deletion): string[] {
   const allPorts = [...ports, ...data.ports.filter((port) => devices.includes(port.deviceId)).map((port) => port.id)];
   const isUsed = (vlanId: string | null) => vlanId !== null && vlans.includes(vlanId);
   const ssidName = (id: string) => data.ssids.find((ssid) => ssid.id === id)!.name;
+  const deviceName = (id: string) => data.devices.find((device) => device.id === id)!.name;
   return [
     ...linksOfPorts(data, allPorts).filter((link) => !links.includes(link.id)).map((link) => `${describeLink(data, link.id)}: connection is deleted`),
     ...data.ssidAccessPoints.filter((item) => devices.includes(item.deviceId)).map((item) => `SSID ${ssidName(item.ssidId)}: loses an access point`),
+    ...data.ipAssignments.filter((item) => item.address && devices.includes(item.deviceId)).map((item) => `${item.address}: IP address is released`),
+    ...data.ipAssignments.filter((item) => subnets.includes(item.subnetId)).map((item) => `${deviceName(item.deviceId)}: loses ${item.address ?? 'its dynamic address'}`),
+    ...data.pools.filter((pool) => subnets.includes(pool.subnetId)).map((pool) => `Pool ${pool.start} – ${pool.end}: is deleted`),
+    ...data.subnets.filter((subnet) => isUsed(subnet.vlanId)).map((subnet) => `Subnet ${subnet.cidr}: loses its VLAN`),
     ...data.links.filter((link) => link.ssidId && ssids.includes(link.ssidId)).map((link) => `${describeLink(data, link.id)}: loses its SSID`),
     ...data.ssids.filter((ssid) => isUsed(ssid.vlanId)).map((ssid) => `SSID ${ssid.name}: loses its VLAN`),
     ...data.ports.filter((port) => isUsed(port.untaggedVlanId)).map((port) => `${describePort(data, port.id)}: loses its untagged VLAN`),

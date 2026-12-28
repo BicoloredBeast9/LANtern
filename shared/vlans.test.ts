@@ -15,6 +15,7 @@ function lookup(ports: Port[], tagged: [port: string, vlan: string][] = [], broa
     portTaggedVlans: tagged.map(([portId, vlanId], i) => ({ id: `t${i}`, portId, vlanId })),
     ssids: [{ id: 'iot', name: 'IoT', vlanId: 'v20', band: '2.4 GHz' }],
     ssidAccessPoints: broadcastBy.map((deviceId) => ({ id: deviceId, ssidId: 'iot', deviceId })),
+    subnets: [], pools: [], ipAssignments: [],
   };
   return createVlanLookup(data);
 }

@@ -29,9 +29,10 @@ function handleShortcut(event: KeyboardEvent) {
     else return;
     event.preventDefault();
   } else if ((key === 'delete' || key === 'backspace') && !target.closest('.inspector, .side-panel, .topbar')) {
-    const { nodes, edges } = useApp.getState();
+    const { nodes, zoneNodes, edges } = useApp.getState();
     requestDelete({
       devices: nodes.filter((node) => node.selected).map((node) => node.id),
+      zones: zoneNodes.filter((node) => node.selected).map((node) => node.id),
       links: edges.filter((edge) => edge.selected).map((edge) => edge.id),
     });
   }
@@ -83,7 +84,7 @@ function ErrorMessage() {
 function App() {
   const loaded = useApp((state) => state.data !== null);
   const loadError = useApp((state) => state.loadError);
-  const isEmpty = useApp((state) => state.data?.devices.length === 0);
+  const isEmpty = useApp((state) => state.data?.devices.length === 0 && state.data.zones.length === 0);
 
   useEffect(() => {
     void load();

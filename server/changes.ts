@@ -53,6 +53,7 @@ export function readState(db: Db): StateResponse {
       canvases: db.select().from(schema.canvases).all(),
       devices: db.select().from(schema.devices).orderBy(asc(schema.devices.name)).all(),
       positions: db.select().from(schema.positions).all(),
+      zones: db.select().from(schema.zones).all(),
       ports: db.select().from(schema.ports).orderBy(asc(schema.ports.sortOrder), asc(schema.ports.name)).all(),
       links: db.select().from(schema.links).all(),
       vlans: db.select().from(schema.vlans).orderBy(asc(schema.vlans.vid)).all(),

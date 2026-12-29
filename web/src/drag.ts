@@ -30,7 +30,7 @@ export function dropTarget(event: DragEvent, kind: DragKind): Element | null {
   const target = event.target as Element;
   if (kind === 'template') return null;
   const port = kind === 'vlan' ? target.closest('.device li') : null;
-  return port ?? target.closest('.react-flow__node') ?? (kind === 'subnet' ? null : target.closest('.react-flow__edge'));
+  return port ?? target.closest('.react-flow__node-device') ?? (kind === 'subnet' ? null : target.closest('.react-flow__edge'));
 }
 
 let highlighted: Element | null = null;

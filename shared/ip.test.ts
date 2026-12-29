@@ -11,7 +11,7 @@ const assign = (deviceId: string, address: string | null, type: IpAssignment['ty
 
 function network(subnets: Subnet[], pools: Pool[] = [], ipAssignments: IpAssignment[] = []): NetworkData {
   return {
-    canvases: [], positions: [], ports: [], links: [], vlans: [], portTaggedVlans: [], ssids: [], ssidAccessPoints: [],
+    canvases: [], positions: [], zones: [], ports: [], links: [], vlans: [], portTaggedVlans: [], ssids: [], ssidAccessPoints: [],
     devices: ['a', 'b'].map((id) => ({ id, name: id.toUpperCase(), type: 'pc', notes: '' })),
     subnets, pools, ipAssignments,
   };

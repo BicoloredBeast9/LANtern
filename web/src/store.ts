@@ -1,6 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import { create } from 'zustand';
-import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, ImportResponse, NetworkData, Operation, Port, StateResponse } from '../../shared/model.ts';
+import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, ImportResponse, NetworkData, Operation, Port, StateResponse, Zone } from '../../shared/model.ts';
 import { isInternet, linksOfPorts, mediumOf, withInternetPoint, type Medium } from '../../shared/rules.ts';
 import { compareAssignments, findIpProblems } from '../../shared/ip.ts';
 import { searchDevices, type SearchHit } from '../../shared/search.ts';
@@ -10,6 +10,7 @@ import type { VlanAssignment } from './AssignVlanDialog.tsx';
 
 export type Side = 'left' | 'right';
 export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans>; addresses: string[]; problems: string[]; foundPorts: string[] }, 'device'>;
+export type ZoneNode = Node<{ zone: Zone }, 'zone'>;
 export type LinkEdge = Edge<{ medium: Medium; problems: string[] }>;
 
 type Operations = ChangeRequest['operations'];
@@ -33,6 +34,8 @@ interface AppState {
   data: NetworkData | null;
   revision: number;
   nodes: DeviceNode[];
+  /** Kept apart from the devices, because they only share the canvas. */
+  zoneNodes: ZoneNode[];
   edges: LinkEdge[];
   /** Port that is opened in the inspector. */
   openPortId: string | null;
@@ -65,6 +68,7 @@ export const useApp = create<AppState>(() => ({
   data: null,
   revision: 0,
   nodes: [],
+  zoneNodes: [],
   edges: [],
   openPortId: null,
   addPortsTo: null,
@@ -159,7 +163,27 @@ function syncGraph() {
   const { ports: allPorts } = withInternetPoint(data);
   // The globe is narrower than a tile, so compare the middles.
   const middleOf = (deviceId: string) => (positions.get(deviceId)?.x ?? 0) + (isInternet(data, deviceId) ? 60 : 110);
+  const oldZones = new Map(get().zoneNodes.map((node) => [node.id, node]));
+  // Large zones first, so a zone inside another one stays on top of it.
+  const zoneNodes = [...data.zones].sort((a, b) => b.width * b.height - a.width * a.height).map((zone): ZoneNode => {
+    const old = oldZones.get(zone.id);
+    const keepShape = old && (old.dragging || old.resizing || pending > 1);
+    return {
+      ...old,
+      id: zone.id,
+      type: 'zone',
+      position: keepShape ? old.position : { x: zone.x, y: zone.y },
+      width: keepShape ? old.width : zone.width,
+      height: keepShape ? old.height : zone.height,
+      // Behind the connections and devices, also while selected (which adds 1000).
+      zIndex: -1001,
+      // Lets the mouse through to the canvas. The name and resize handles turn it back on.
+      style: { pointerEvents: 'none' },
+      data: { zone },
+    };
+  });
   set({
+    zoneNodes,
     nodes: data.devices.flatMap((device): DeviceNode[] => {
       const position = positions.get(device.id);
       if (!position) return [];
@@ -335,6 +359,7 @@ export function selectDevice(deviceId: string, portId: string | null = null) {
 export function selectDevices(deviceIds: string[], portId: string | null = null) {
   set((state) => ({
     nodes: state.nodes.map((node) => ({ ...node, selected: deviceIds.includes(node.id) })),
+    zoneNodes: state.zoneNodes.map((node) => ({ ...node, selected: false })),
     edges: state.edges.map((edge) => ({ ...edge, selected: false })),
     openPortId: portId,
   }));
@@ -376,9 +401,41 @@ export async function addDevice(template: DeviceTemplate, at: { x: number; y: nu
   if (saved) selectDevice(deviceId);
 }
 
+const ZONE_COLORS = ['#2f7ed8', '#2e9e5b', '#d9731a', '#b04fc4', '#d64550', '#1a9aa0'];
+
+/** Adds a zone with its middle at the given spot, and opens it so it can be named. */
+export async function addZone(middle: { x: number; y: number }) {
+  const { data } = get();
+  if (!data) return;
+  const names = new Set(data.zones.map((zone) => zone.name));
+  let name = 'New zone';
+  for (let i = 2; names.has(name); i++) name = `New zone ${i}`;
+  const color = ZONE_COLORS.find((item) => data.zones.every((zone) => zone.color !== item)) ?? ZONE_COLORS[data.zones.length % ZONE_COLORS.length]!;
+  const width = 480;
+  const height = 320;
+  let x = Math.round(middle.x - width / 2);
+  let y = Math.round(middle.y - height / 2);
+  // Not exactly on top of another zone, which would hide it.
+  while (data.zones.some((zone) => zone.x === x && zone.y === y)) {
+    x += 40;
+    y += 40;
+  }
+
+  const id = newId();
+  if (await commit([{ op: 'insert', table: 'zones', row: { id, canvasId: data.canvases[0]!.id, name, color, x, y, width, height } }])) {
+    set((state) => ({
+      nodes: state.nodes.map((node) => ({ ...node, selected: false })),
+      zoneNodes: state.zoneNodes.map((node) => ({ ...node, selected: node.id === id })),
+      edges: state.edges.map((edge) => ({ ...edge, selected: false })),
+      openPortId: null,
+    }));
+  }
+}
+
 export function selectLink(linkId: string) {
   set((state) => ({
     nodes: state.nodes.map((node) => ({ ...node, selected: false })),
+    zoneNodes: state.zoneNodes.map((node) => ({ ...node, selected: false })),
     edges: state.edges.map((edge) => ({ ...edge, selected: edge.id === linkId })),
     openPortId: null,
   }));
@@ -395,7 +452,7 @@ export function describeLink(data: NetworkData, linkId: string): string {
   return `${describePort(data, link.portAId)} – ${describePort(data, link.portBId)}`;
 }
 
-const DELETABLE = ['links', 'ports', 'devices', 'ssids', 'ipAssignments', 'pools', 'subnets', 'vlans'] as const;
+const DELETABLE = ['links', 'ports', 'devices', 'zones', 'ssids', 'ipAssignments', 'pools', 'subnets', 'vlans'] as const;
 type Deletion = Partial<Record<(typeof DELETABLE)[number], string[]>>;
 
 /** Deletes items, asking first if anything else is affected. */

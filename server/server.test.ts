@@ -248,6 +248,7 @@ describe('export and import', () => {
     await change([
       row('vlans', { id: 'v', vid: 10, name: 'Main', color: '#112233' }),
       row('vlans', { id: 'v2', vid: 20, name: 'Guest', color: '#445566' }),
+      row('zones', { id: 'z', canvasId: 'main', name: 'Garage', color: '#112233', x: 0, y: 0, width: 400, height: 300 }),
       row('ssids', { id: 'w', name: 'Home', vlanId: 'v', band: '5 GHz' }),
       row('subnets', { id: 's', cidr: '10.0.0.0/24', gateway: '10.0.0.1', vlanId: 'v' }),
       row('pools', { id: 'p', subnetId: 's', start: '10.0.0.100', end: '10.0.0.200', type: 'dynamic' }),
@@ -274,6 +275,25 @@ describe('export and import', () => {
     const names = backup.prepare('SELECT name FROM devices ORDER BY name').pluck().all();
     backup.close();
     expect(names).toEqual(replaced.devices.map((item) => item.name));
+  });
+
+  test('imports a file from before zones existed', async () => {
+    const file = await exportFile();
+    const { zones: _zones, ...data } = file.data;
+    const response = await importFile({ ...file, formatVersion: 2, data });
+    expect(response.statusCode, response.body).toBe(200);
+    expect((await getState()).data.zones).toEqual([]);
+  });
+
+  test('a zone can be changed and undone, but not made too small', async () => {
+    const before = (await getState()).data;
+    const changed = await change([{ op: 'update', table: 'zones', id: 'z', changes: { name: 'Attic', color: '#abcdef', width: 600 } }]);
+    expect(changed.data.zones[0]).toMatchObject({ name: 'Attic', color: '#abcdef', width: 600, height: 300 });
+    expect((await change(changed.inverse)).data).toEqual(before);
+
+    const tooSmall = await post([{ op: 'update', table: 'zones', id: 'z', changes: { width: 10 } }]);
+    expect(tooSmall.statusCode).toBe(422);
+    expect(tooSmall.json().message).toBe('The zone is too small');
   });
 
   test('refuses files that are not valid, and keeps the data', async () => {

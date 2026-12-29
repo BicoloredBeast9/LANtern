@@ -29,6 +29,17 @@ export const positions = sqliteTable(
   (table) => [uniqueIndex('positions_canvas_device').on(table.canvasId, table.deviceId)],
 );
 
+export const zones = sqliteTable('zones', {
+  id: text().primaryKey(),
+  canvasId: text('canvas_id').notNull().references(() => canvases.id),
+  name: text().notNull(),
+  color: text().notNull(),
+  x: real().notNull(),
+  y: real().notNull(),
+  width: real().notNull(),
+  height: real().notNull(),
+});
+
 export const vlans = sqliteTable('vlans', {
   id: text().primaryKey(),
   vid: integer().notNull(),

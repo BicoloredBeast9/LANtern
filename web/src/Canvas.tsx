@@ -1,13 +1,17 @@
-import { Background, ConnectionMode, Controls, ReactFlow, useReactFlow, type Connection, type Edge } from '@xyflow/react';
-import { useCallback, type DragEvent } from 'react';
+import { Background, ConnectionMode, Controls, Panel, ReactFlow, useReactFlow, type Connection, type Edge } from '@xyflow/react';
+import { useCallback, useMemo, useRef, type DragEvent } from 'react';
 import type { Operation } from '../../shared/model.ts';
 import { connectionProblem, withInternetPoint } from '../../shared/rules.ts';
 import { DeviceNode } from './DeviceNode.tsx';
 import { addAddress, dropSsid, dropVlan } from './assign.ts';
 import { dragId, dragKind, dropTarget, highlight } from './drag.ts';
-import { addDevice, commit, newId, useApp, type DeviceNode as DeviceNodeType, type LinkEdge } from './store.ts';
+import { Icon } from './icons.tsx';
+import { addDevice, addZone, commit, newId, useApp, type DeviceNode as DeviceNodeType, type LinkEdge, type ZoneNode as ZoneNodeType } from './store.ts';
+import { ZoneNode } from './ZoneNode.tsx';
 
-const nodeTypes = { device: DeviceNode };
+type CanvasNode = DeviceNodeType | ZoneNodeType;
+
+const nodeTypes = { device: DeviceNode, zone: ZoneNode };
 const FIT_VIEW = { maxZoom: 1, padding: '60px' } as const;
 
 function problemBetween(a: string | null | undefined, b: string | null | undefined): string | null {
@@ -16,7 +20,10 @@ function problemBetween(a: string | null | undefined, b: string | null | undefin
 }
 
 export function Canvas() {
-  const nodes = useApp((state) => state.nodes);
+  const deviceNodes = useApp((state) => state.nodes);
+  const zoneNodes = useApp((state) => state.zoneNodes);
+  const nodes = useMemo((): CanvasNode[] => [...zoneNodes, ...deviceNodes], [zoneNodes, deviceNodes]);
+  const canvas = useRef<HTMLDivElement>(null);
   const edges = useApp((state) => state.edges);
   const { screenToFlowPosition } = useReactFlow();
 
@@ -25,14 +32,22 @@ export function Canvas() {
     [],
   );
 
-  function savePositions(moved: DeviceNodeType[]) {
+  function savePositions(moved: CanvasNode[]) {
     const { data } = useApp.getState();
     void commit(moved.flatMap((node): Operation[] => {
-      const saved = data?.positions.find((position) => position.deviceId === node.id);
+      const table = node.type === 'zone' ? 'zones' : 'positions';
+      const saved = node.type === 'zone'
+        ? data?.zones.find((zone) => zone.id === node.id)
+        : data?.positions.find((position) => position.deviceId === node.id);
       const { x, y } = node.position;
       if (!saved || (saved.x === x && saved.y === y)) return [];
-      return [{ op: 'update', table: 'positions', id: saved.id, changes: { x, y } }];
+      return [{ op: 'update', table, id: saved.id, changes: { x, y } }];
     }));
+  }
+
+  function addZoneInView() {
+    const box = canvas.current!.getBoundingClientRect();
+    void addZone(screenToFlowPosition({ x: box.x + box.width / 2, y: box.y + box.height / 2 }));
   }
 
   function connect({ sourceHandle, targetHandle }: Connection) {
@@ -65,7 +80,7 @@ export function Canvas() {
     }
     const element = event.target as Element;
     const portId = element.closest('[data-port]')?.getAttribute('data-port') ?? undefined;
-    const deviceId = element.closest('.react-flow__node')?.getAttribute('data-id') ?? undefined;
+    const deviceId = element.closest('.react-flow__node-device')?.getAttribute('data-id') ?? undefined;
     const linkId = element.closest('.react-flow__edge')?.getAttribute('data-id') ?? undefined;
     if (kind === 'vlan') dropVlan(id, portId ? { portId } : { deviceId, linkId });
     else if (kind === 'ssid') void dropSsid(id, { deviceId, linkId });
@@ -74,12 +89,17 @@ export function Canvas() {
   }
 
   return (
-    <ReactFlow<DeviceNodeType, LinkEdge>
+    <ReactFlow<CanvasNode, LinkEdge>
+      ref={canvas}
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
       connectionMode={ConnectionMode.Loose}
-      onNodesChange={(changes) => useApp.setState((state) => ({ nodes: changes.applyTo(state.nodes) }))}
+      // Each list only picks up the changes to its own ids.
+      onNodesChange={(changes) => useApp.setState((state) => ({
+        nodes: changes.applyTo(state.nodes) as DeviceNodeType[],
+        zoneNodes: changes.applyTo(state.zoneNodes) as ZoneNodeType[],
+      }))}
       onEdgesChange={(changes) => useApp.setState((state) => ({ edges: changes.applyTo(state.edges) }))}
       onNodeDragStop={(_event, _node, moved) => savePositions(moved)}
       onSelectionDragStop={(_event, moved) => savePositions(moved)}
@@ -100,6 +120,9 @@ export function Canvas() {
       fitViewOptions={FIT_VIEW}
     >
       <Background gap={20} />
+      <Panel position="top-left">
+        <button type="button" onClick={addZoneInView}><Icon name="plus" size={14} /> Add zone</button>
+      </Panel>
       <Controls showInteractive={false} fitViewOptions={FIT_VIEW} />
     </ReactFlow>
   );

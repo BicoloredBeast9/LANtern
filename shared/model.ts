@@ -51,7 +51,23 @@ const cidr = z.string().transform((value, ctx) => {
   return z.NEVER;
 });
 
+const color = z.string().regex(/^#[0-9a-f]{6}$/i, 'The colour must look like #1a2b3c');
+export const ZONE_MIN_WIDTH = 160;
+export const ZONE_MIN_HEIGHT = 100;
+const zoneSize = (min: number) => z.number().min(min, 'The zone is too small').max(100_000, 'The zone is too large');
+
 export const canvasSchema = z.strictObject({ id, name });
+/** A named, coloured area on the canvas. It is only drawn, so it has no tie to the devices inside it. */
+export const zoneSchema = z.strictObject({
+  id,
+  canvasId: id,
+  name,
+  color,
+  x: coordinate,
+  y: coordinate,
+  width: zoneSize(ZONE_MIN_WIDTH),
+  height: zoneSize(ZONE_MIN_HEIGHT),
+});
 export const deviceSchema = z.strictObject({ id, name, type: z.enum(DEVICE_TYPES), notes });
 export const positionSchema = z.strictObject({ id, canvasId: id, deviceId: id, x: coordinate, y: coordinate });
 export const portSchema = z.strictObject({
@@ -81,7 +97,7 @@ export const vlanSchema = z.strictObject({
     .min(1, 'The VLAN ID must be a number from 1 to 4094')
     .max(4094, 'The VLAN ID must be a number from 1 to 4094'),
   name,
-  color: z.string().regex(/^#[0-9a-f]{6}$/i, 'The colour must look like #1a2b3c'),
+  color,
 });
 export const portTaggedVlanSchema = z.strictObject({ id, portId: id, vlanId: id });
 export const ssidSchema = z.strictObject({
@@ -105,6 +121,7 @@ export const ipAssignmentSchema = z.strictObject({
 export type Canvas = z.infer<typeof canvasSchema>;
 export type Device = z.infer<typeof deviceSchema>;
 export type Position = z.infer<typeof positionSchema>;
+export type Zone = z.infer<typeof zoneSchema>;
 export type Port = z.infer<typeof portSchema>;
 export type Link = z.infer<typeof linkSchema>;
 export type Vlan = z.infer<typeof vlanSchema>;
@@ -119,6 +136,7 @@ export interface NetworkData {
   canvases: Canvas[];
   devices: Device[];
   positions: Position[];
+  zones: Zone[];
   ports: Port[];
   links: Link[];
   vlans: Vlan[];
@@ -139,6 +157,7 @@ export interface StateResponse {
 export const rowSchemas = {
   devices: deviceSchema,
   positions: positionSchema,
+  zones: zoneSchema,
   ports: portSchema,
   links: linkSchema,
   vlans: vlanSchema,
@@ -155,6 +174,7 @@ export type EditableTable = keyof typeof rowSchemas;
 export interface TableRows {
   devices: Device;
   positions: Position;
+  zones: Zone;
   ports: Port;
   links: Link;
   vlans: Vlan;

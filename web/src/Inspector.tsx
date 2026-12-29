@@ -1,11 +1,11 @@
 import {
   CABLE_TYPES, DEVICE_TYPES, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES,
-  type Device, type NetworkData, type Operation, type Port,
+  type Device, type NetworkData, type Operation, type Port, type Zone,
 } from '../../shared/model.ts';
 import { canHavePoe, linksOfPorts, mediumOf } from '../../shared/rules.ts';
 import { createVlanLookup } from '../../shared/vlans.ts';
 import { DeviceAddresses } from './DeviceAddresses.tsx';
-import { CheckboxList, SelectField, TextField, VlanSelect } from './fields.tsx';
+import { CheckboxList, ColorField, SelectField, TextField, VlanSelect } from './fields.tsx';
 import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
 import { commit, describeLink, newId, requestDelete, useApp } from './store.ts';
 
@@ -13,21 +13,27 @@ export function Inspector() {
   const data = useApp((state) => state.data)!;
   const nodes = useApp((state) => state.nodes);
   const edges = useApp((state) => state.edges);
+  const zoneNodes = useApp((state) => state.zoneNodes);
   const deviceIds = nodes.filter((node) => node.selected).map((node) => node.id);
   const linkIds = edges.filter((edge) => edge.selected).map((edge) => edge.id);
-  const device = deviceIds.length === 1 && linkIds.length === 0 ? data.devices.find((item) => item.id === deviceIds[0]) : undefined;
-  const isSingleLink = linkIds.length === 1 && deviceIds.length === 0 && data.links.some((link) => link.id === linkIds[0]);
+  const zoneIds = zoneNodes.filter((node) => node.selected).map((node) => node.id);
+  const count = deviceIds.length + linkIds.length + zoneIds.length;
+  const device = deviceIds.length === 1 && count === 1 ? data.devices.find((item) => item.id === deviceIds[0]) : undefined;
+  const zone = zoneIds.length === 1 && count === 1 ? data.zones.find((item) => item.id === zoneIds[0]) : undefined;
+  const isSingleLink = linkIds.length === 1 && count === 1 && data.links.some((link) => link.id === linkIds[0]);
 
   return (
-    <aside className={deviceIds.length + linkIds.length > 0 ? 'inspector' : 'inspector idle'} aria-label="Properties">
+    <aside className={count > 0 ? 'inspector' : 'inspector idle'} aria-label="Properties">
       {device ? (
         <DevicePanel key={device.id} device={device} data={data} />
       ) : isSingleLink ? (
         <LinkPanel key={linkIds[0]} linkId={linkIds[0]!} data={data} />
-      ) : deviceIds.length + linkIds.length > 0 ? (
+      ) : zone ? (
+        <ZonePanel key={zone.id} zone={zone} />
+      ) : count > 0 ? (
         <>
-          <h2>{deviceIds.length + linkIds.length} items selected</h2>
-          <button type="button" className="danger" onClick={() => requestDelete({ devices: deviceIds, links: linkIds })}>Delete selection</button>
+          <h2>{count} items selected</h2>
+          <button type="button" className="danger" onClick={() => requestDelete({ devices: deviceIds, links: linkIds, zones: zoneIds })}>Delete selection</button>
         </>
       ) : (
         <>
@@ -37,6 +43,19 @@ export function Inspector() {
         </>
       )}
     </aside>
+  );
+}
+
+function ZonePanel({ zone }: { zone: Zone }) {
+  const update = (changes: Partial<Omit<Zone, 'id'>>) => commit([{ op: 'update', table: 'zones', id: zone.id, changes }]);
+  return (
+    <>
+      <h2>Zone</h2>
+      <TextField label="Name" value={zone.name} required maxLength={100} onCommit={(name) => update({ name })} />
+      <ColorField label="Colour" value={zone.color} onCommit={(color) => void update({ color })} />
+      <p className="hint">Drag the name to move the zone. Drag its edges or corners to resize it.</p>
+      <button type="button" className="danger" onClick={() => requestDelete({ zones: [zone.id] })}>Delete zone</button>
+    </>
   );
 }
 

@@ -4,7 +4,7 @@ import { findRuleViolation } from './rules.ts';
 
 const APP = 'network-app';
 /** Raise this when the data model changes, and convert older files in parseExport. */
-const FORMAT_VERSION = 2;
+const FORMAT_VERSION = 3;
 
 export interface ExportFile {
   app: typeof APP;
@@ -33,7 +33,10 @@ export function parseExport(json: unknown): NetworkData {
   if (envelope.data.formatVersion > FORMAT_VERSION) {
     throw new Error('This file was exported by a newer version of this app. Update the app first.');
   }
-  const parsed = dataSchema.safeParse(envelope.data.data);
+  let input = envelope.data.data;
+  // Version 3 added zones.
+  if (envelope.data.formatVersion < 3 && typeof input === 'object' && input !== null) input = { zones: [], ...input };
+  const parsed = dataSchema.safeParse(input);
   if (!parsed.success) {
     const { path, message } = parsed.error.issues[0]!;
     throw new Error(`The file contains invalid data (${path.join('.') || 'data'}): ${message}`);

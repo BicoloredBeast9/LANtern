@@ -39,10 +39,11 @@ export function Transfer() {
   );
 }
 
-function summary({ devices, links, vlans, ssids, subnets, ipAssignments }: NetworkData): string {
+function summary({ devices, zones, links, vlans, ssids, subnets, ipAssignments }: NetworkData): string {
   const count = (rows: unknown[], one: string, many: string) => `${rows.length} ${rows.length === 1 ? one : many}`;
   return [
     count(devices, 'device', 'devices'), count(links, 'connection', 'connections'), count(vlans, 'VLAN', 'VLANs'),
+    count(zones, 'zone', 'zones'),
     count(ssids, 'SSID', 'SSIDs'), count(subnets, 'subnet', 'subnets'), count(ipAssignments, 'IP address', 'IP addresses'),
   ].join(', ');
 }

@@ -9,7 +9,7 @@ const port = (id: string, deviceId: string, mac: string | null) => ({
 const ip = (deviceId: string, address: string | null) => ({ id: `${deviceId}${address}`, deviceId, subnetId: 's', address, type: 'dynamic' as const });
 
 const data: NetworkData = {
-  canvases: [], positions: [], links: [], vlans: [], portTaggedVlans: [], ssids: [], ssidAccessPoints: [], subnets: [], pools: [],
+  canvases: [], positions: [], zones: [], links: [], vlans: [], portTaggedVlans: [], ssids: [], ssidAccessPoints: [], subnets: [], pools: [],
   devices: [device('a', 'Deco 10'), device('b', 'Deco 2'), device('c', 'NAS')],
   ports: [port('a1', 'a', 'DE:AD:BE:EF:00:01'), port('b1', 'b', null), port('c1', 'c', 'AA:BB:CC:DD:EE:FF')],
   ipAssignments: [ip('a', '192.168.1.10'), ip('b', '192.168.1.1'), ip('c', null), ip('c', '10.0.0.5')],

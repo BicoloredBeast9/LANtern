@@ -23,7 +23,7 @@ export function VlanList() {
 
   return (
     <>
-      <p className="hint">{data.vlans.length === 0 ? 'No VLANs yet. Add one, then assign it to ports and SSIDs.' : 'Drag a VLAN onto a port, device or connection to assign it. The filter button highlights its connections.'}</p>
+      <p className="hint">{data.vlans.length === 0 ? 'No VLANs yet. Add one, then assign it to interfaces and SSIDs.' : 'Drag a VLAN onto an interface, device or connection to assign it. The filter button highlights its connections.'}</p>
       <ul className="port-list">
         {data.vlans.map((vlan) => {
           const open = vlan.id === openId;
@@ -56,7 +56,7 @@ function VlanForm({ vlan }: { vlan: Vlan }) {
   }));
   return (
     <div className="port-form">
-      <button type="button" className="primary" onClick={assign}>Assign to ports</button>
+      <button type="button" className="primary" onClick={assign}>Assign to interfaces</button>
       <TextField label="VLAN ID" value={String(vlan.vid)} required maxLength={4}
         onCommit={async (text) => {
           if (!/^\d+$/.test(text.trim())) {
@@ -120,7 +120,7 @@ function SsidForm({ ssid, data }: { ssid: Ssid; data: NetworkData }) {
       <SelectField label="Band" value={ssid.band} options={WIFI_BANDS} onChange={(band) => band && void update({ band })} />
       <CheckboxList
         label="Broadcast by"
-        empty="Add a device with a Wi-Fi port, such as an access point, to the canvas first."
+        empty="Add a device with a Wi-Fi interface, such as an access point, to the canvas first."
         items={candidates.map((device) => ({ id: device.id, label: device.name, checked: rows.has(device.id) }))}
         onToggle={(deviceId, checked) => void commit([checked
           ? { op: 'insert', table: 'ssidAccessPoints', row: { id: newId(), ssidId: ssid.id, deviceId } }

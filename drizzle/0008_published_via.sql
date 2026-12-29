@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `published_via_id` text REFERENCES devices(id);

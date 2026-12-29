@@ -94,6 +94,18 @@
       "ports": []
     },
     {
+      "id": "internet",
+      "name": "Internet",
+      "type": "internet",
+      "ports": []
+    },
+    {
+      "id": "generic-tunnel",
+      "name": "Cloudflare Tunnel",
+      "type": "tunnel",
+      "ports": []
+    },
+    {
       "id": "generic-pc",
       "name": "PC",
       "type": "pc",
@@ -113,6 +125,80 @@
       "name": "Phone",
       "type": "phone",
       "ports": [{ "name": "wifi", "type": "wifi" }]
+    },
+    {
+      "id": "generic-camera",
+      "name": "Camera",
+      "type": "camera",
+      "ports": [
+        { "name": "Ethernet", "type": "RJ45", "speed": "100M", "poe": "in" },
+        { "name": "wifi", "type": "wifi" }
+      ]
+    },
+    {
+      "id": "generic-doorbell",
+      "name": "Video doorbell",
+      "type": "doorbell",
+      "ports": [
+        { "name": "wifi", "type": "wifi" }
+      ]
+    },
+    {
+      "id": "generic-hub",
+      "name": "Smart home hub",
+      "type": "hub",
+      "ports": [
+        { "name": "Ethernet", "type": "RJ45", "speed": "100M" }
+      ]
+    },
+    {
+      "id": "generic-plug",
+      "name": "Smart plug",
+      "type": "plug",
+      "ports": [
+        { "name": "wifi", "type": "wifi" }
+      ]
+    },
+    {
+      "id": "generic-lamp",
+      "name": "Smart light",
+      "type": "lamp",
+      "ports": [
+        { "name": "wifi", "type": "wifi" }
+      ]
+    },
+    {
+      "id": "generic-sensor",
+      "name": "Sensor",
+      "type": "sensor",
+      "ports": [
+        { "name": "wifi", "type": "wifi" }
+      ]
+    },
+    {
+      "id": "generic-thermostat",
+      "name": "Thermostat",
+      "type": "thermostat",
+      "ports": [
+        { "name": "wifi", "type": "wifi" }
+      ]
+    },
+    {
+      "id": "generic-speaker",
+      "name": "Smart speaker",
+      "type": "speaker",
+      "ports": [
+        { "name": "wifi", "type": "wifi" }
+      ]
+    },
+    {
+      "id": "generic-tv",
+      "name": "TV",
+      "type": "tv",
+      "ports": [
+        { "name": "Ethernet", "type": "RJ45", "speed": "100M" },
+        { "name": "wifi", "type": "wifi" }
+      ]
     },
     {
       "id": "empty",

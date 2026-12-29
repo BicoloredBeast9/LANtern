@@ -16,9 +16,12 @@ export const devices = sqliteTable('devices', {
   type: text().notNull(),
   notes: text().notNull(),
   firmware: text().notNull().default(''),
+  vendor: text().notNull().default(''),
+  model: text().notNull().default(''),
   servicePort: integer('service_port'),
   domain: text().notNull().default(''),
   access: text(),
+  publishedViaId: text('published_via_id').references((): AnySQLiteColumn => devices.id),
   hostId: text('host_id').references((): AnySQLiteColumn => devices.id),
 });
 

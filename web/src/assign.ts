@@ -4,7 +4,8 @@ import { isInternet } from '../../shared/rules.ts';
 import { commit, newId, selectDevice, selectLink, useApp } from './store.ts';
 
 /** Devices that normally only use Wi-Fi, so they do not broadcast an SSID. */
-const CLIENT_TYPES = ['pc', 'laptop', 'phone', 'hypervisor', 'vm', 'container', 'service'];
+const CLIENT_TYPES = ['pc', 'laptop', 'phone', 'hypervisor', 'vm', 'container', 'service',
+  'camera', 'doorbell', 'plug', 'lamp', 'sensor', 'thermostat', 'speaker', 'tv'];
 
 export function canBroadcast(data: NetworkData, device: Device): boolean {
   return !CLIENT_TYPES.includes(device.type) && data.ports.some((port) => port.deviceId === device.id && port.type === 'wifi');
@@ -41,16 +42,16 @@ function likelySubnet(deviceId: string, data: NetworkData): Subnet {
 /** Opens the dialog to assign a VLAN to the dropped port, device or connection. */
 export function dropVlan(vlanId: string, target: { portId?: string; deviceId?: string; linkId?: string }) {
   const data = useApp.getState().data!;
-  if (target.deviceId && isInternet(data, target.deviceId)) return fail('The internet has no ports, so it cannot get a VLAN.');
+  if (target.deviceId && isInternet(data, target.deviceId)) return fail('The internet has no interfaces, so it cannot get a VLAN.');
   const link = data.links.find((item) => item.id === target.linkId);
   const preselected = data.ports.filter((port) => !isInternet(data, port.deviceId) && (port.id === target.portId || port.id === link?.portAId || port.id === link?.portBId));
   const deviceIds = target.deviceId ? [target.deviceId] : [...new Set(preselected.map((port) => port.deviceId))];
-  if (deviceIds.length === 0) return fail('Drop a VLAN on a port, device or connection.');
+  if (deviceIds.length === 0) return fail('Drop a VLAN on an interface, device or connection.');
   if (preselected.some((port) => port.type === 'wifi')) {
     return fail('Wi-Fi gets its VLAN from the SSID. Set the VLAN of the SSID on the Wi-Fi tab.');
   }
   if (!data.ports.some((port) => deviceIds.includes(port.deviceId) && port.type !== 'wifi')) {
-    return fail('This device has no ports that can carry a VLAN. Add a port first.');
+    return fail('This device has no interfaces that can carry a VLAN. Add an interface first.');
   }
   useApp.setState({ assignVlan: { vlanId, deviceIds, preselected: preselected.map((port) => port.id) } });
 }
@@ -67,7 +68,7 @@ export async function dropSsid(ssidId: string, target: { deviceId?: string; link
   }
   const device = data.devices.find((item) => item.id === target.deviceId);
   if (!device) return fail('Drop an SSID on an access point or a Wi-Fi connection.');
-  if (!canBroadcast(data, device)) return fail(`${device.name} cannot broadcast an SSID. Drop it on a router or access point with a Wi-Fi port.`);
+  if (!canBroadcast(data, device)) return fail(`${device.name} cannot broadcast an SSID. Drop it on a router or access point with a Wi-Fi interface.`);
   if (data.ssidAccessPoints.some((item) => item.ssidId === ssidId && item.deviceId === device.id)) return fail(`${device.name} already broadcasts this SSID.`);
   const operation: Operation = { op: 'insert', table: 'ssidAccessPoints', row: { id: newId(), ssidId, deviceId: device.id } };
   if (await commit([operation])) selectDevice(device.id);

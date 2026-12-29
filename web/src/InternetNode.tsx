@@ -1,24 +1,30 @@
 import { Handle, Position, useConnection } from '@xyflow/react';
 import { Icon } from './icons.tsx';
-import type { DeviceNode } from './store.ts';
+import { PublishHandles } from './PublishHandles.tsx';
+import { useApp, type DeviceNode } from './store.ts';
 
 /** The internet is drawn as a globe without ports. Connections end on the edge of the globe itself. */
 export function InternetNode({ device, ports, sides, addresses, problems }: DeviceNode['data']) {
   // While a connection is being dragged, it can be dropped anywhere on the globe.
-  const connecting = useConnection((connection) => connection.inProgress);
+  const connecting = useConnection((connection) => connection.inProgress && !connection.fromHandle.id?.startsWith('pub-'));
+  // With a tunnel on show, its line arrives at the bottom of the globe.
+  const aside = useApp((state) => state.showPublic && state.data!.devices.some((item) => item.type === 'tunnel')) || sides[ports[0]!.id] === 'bottom';
   const point = ports[0]!;
   const side = sides[point.id]!;
+  // The green point is for the cable, the other three sides are for public lines.
+  const others = Object.values(Position).filter((position) => position !== side);
   return (
     <div className="device internet">
       <Globe />
+      <PublishHandles id={device.id} sides={others} />
       <Handle
         id={point.id}
         type="source"
-        position={side === 'left' ? Position.Left : Position.Right}
+        position={side as Position}
         className={`globe-point ${side}${connecting ? ' connecting' : ''}`}
         title="Drag to connect the internet"
       />
-      <div className="caption">
+      <div className={aside ? 'caption aside' : 'caption'}>
         {device.name && <strong title={device.name}>{device.name}</strong>}
         {addresses.length > 0 && <span title={addresses.join('\n')}>{addresses[0]}{addresses.length > 1 && ` +${addresses.length - 1}`}</span>}
         {problems.length > 0 && <i className="device-warning" title={problems.join('\n')}><Icon name="warning" size={16} /></i>}

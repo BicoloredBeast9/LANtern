@@ -1,7 +1,8 @@
 import { Background, ConnectionMode, Controls, Panel, ReactFlow, useReactFlow, type Connection, type Edge } from '@xyflow/react';
 import { useCallback, useMemo, useRef, type DragEvent } from 'react';
 import type { Operation } from '../../shared/model.ts';
-import { connectionProblem, hostingProblem, withInternetPoint } from '../../shared/rules.ts';
+import { connectionProblem, hostingProblem, publishEnds, withInternetPoint } from '../../shared/rules.ts';
+import { CableEdge } from './CableEdge.tsx';
 import { DeviceNode } from './DeviceNode.tsx';
 import { addAddress, dropSsid, dropVlan } from './assign.ts';
 import { dragId, dragKind, dropTarget, highlight } from './drag.ts';
@@ -12,6 +13,7 @@ import { ZoneNode } from './ZoneNode.tsx';
 type CanvasNode = DeviceNodeType | ZoneNodeType;
 
 const nodeTypes = { device: DeviceNode, zone: ZoneNode };
+const edgeTypes = { cable: CableEdge };
 const FIT_VIEW = { maxZoom: 1, padding: '60px' } as const;
 
 /** The two devices of a "runs on" line, whichever end it was dragged from. Null for other connections. */
@@ -20,9 +22,27 @@ function hostingEnds(a: string, b: string): { hostId: string; guestId: string } 
   return host.startsWith('host-') && guest.startsWith('guest-') ? { hostId: host.slice(5), guestId: guest.slice(6) } : null;
 }
 
+const isPublishHandle = (id: string | null | undefined) => Boolean(id?.startsWith('pub-'));
+const publishDevice = (handleId: string) => handleId.replace(/^pub-[a-z]+-/, '');
+
+/** Draws a public line by saving what it means. Drawing one also marks a service as public. */
+function publish(fromId: string, toId: string) {
+  const { data } = useApp.getState();
+  if (!data || fromId === toId) return;
+  const ends = publishEnds(data.devices, fromId, toId);
+  if (typeof ends === 'string') return useApp.setState({ error: ends });
+  const tunnel = data.devices.find((device) => device.id === ends.id)!.type === 'tunnel';
+  void commit([{ op: 'update', table: 'devices', id: ends.id, changes: tunnel ? { publishedViaId: ends.viaId } : { publishedViaId: ends.viaId, access: 'public' } }]);
+}
+
 function problemBetween(a: string | null | undefined, b: string | null | undefined): string | null {
   const { data } = useApp.getState();
-  if (!data || !a || !b) return 'Connect a port to another port.';
+  if (!data || !a || !b) return 'Connect an interface to another interface.';
+  if (isPublishHandle(a) || isPublishHandle(b)) {
+    if (!isPublishHandle(a) || !isPublishHandle(b)) return 'Drag from one orange point to another.';
+    const ends = publishEnds(data.devices, publishDevice(a), publishDevice(b));
+    return typeof ends === 'string' ? ends : null;
+  }
   const hosting = hostingEnds(a, b);
   if (hosting) return hostingProblem(data, hosting.hostId, hosting.guestId);
   if ([a, b].some((id) => id.startsWith('host-') || id.startsWith('guest-'))) {
@@ -38,6 +58,7 @@ export function Canvas() {
   const canvas = useRef<HTMLDivElement>(null);
   const showSoftware = useApp((state) => state.showSoftware);
   const showHardware = useApp((state) => state.showHardware);
+  const showPublic = useApp((state) => state.showPublic);
   const edges = useApp((state) => state.edges);
   const { screenToFlowPosition } = useReactFlow();
 
@@ -65,7 +86,8 @@ export function Canvas() {
   }
 
   function connect({ sourceHandle, targetHandle }: Connection) {
-    if (!sourceHandle || !targetHandle) return;
+    // Public lines are handled when the drag ends, because they can also be dropped on a block.
+    if (!sourceHandle || !targetHandle || isPublishHandle(sourceHandle)) return;
     const hosting = hostingEnds(sourceHandle, targetHandle);
     if (hosting) {
       void commit([{ op: 'update', table: 'devices', id: hosting.guestId, changes: { hostId: hosting.hostId } }]);
@@ -113,6 +135,7 @@ export function Canvas() {
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       connectionMode={ConnectionMode.Loose}
       // Each list only picks up the changes to its own ids.
       onNodesChange={(changes) => useApp.setState((state) => ({
@@ -125,7 +148,14 @@ export function Canvas() {
       onNodeClick={() => useApp.setState({ openPortId: null })}
       isValidConnection={isValidConnection}
       onConnect={connect}
-      onConnectEnd={(_event, { isValid, fromHandle, toHandle }) => {
+      onConnectEnd={(event, { isValid, fromHandle, toHandle }) => {
+        if (isPublishHandle(fromHandle?.id)) {
+          const { clientX, clientY } = 'changedTouches' in event ? event.changedTouches[0]! : event;
+          const under = document.elementFromPoint(clientX, clientY)?.closest('.react-flow__node-device')?.getAttribute('data-id');
+          const toId = toHandle?.nodeId ?? under;
+          if (toId) publish(fromHandle!.nodeId, toId);
+          return;
+        }
         if (isValid || !toHandle || fromHandle?.id === toHandle.id) return;
         useApp.setState({ error: problemBetween(fromHandle?.id, toHandle.id) });
       }}
@@ -146,6 +176,9 @@ export function Canvas() {
         </button>
         <button type="button" aria-pressed={showSoftware} title="Show or hide the platform and services" onClick={() => setLayerShown('software', !showSoftware)}>
           <Icon name="container" size={14} /> Software
+        </button>
+        <button type="button" aria-pressed={showPublic} title="Show or hide how services are reached from the internet" onClick={() => setLayerShown('public', !showPublic)}>
+          <Icon name="tunnel" size={14} /> Public access
         </button>
       </Panel>
       <Controls showInteractive={false} fitViewOptions={FIT_VIEW} />

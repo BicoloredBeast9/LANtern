@@ -53,7 +53,7 @@ function AssignVlanForm({ assignment: { vlanId, deviceIds, preselected } }: { as
   return (
     <Dialog title={`Assign ${label(vlan)}`} onClose={close}>
       <form onSubmit={(event) => { event.preventDefault(); void commit(operations).then((saved) => saved && close()); }}>
-        <p className="hint">Untagged is for a port with one normal device, such as a PC. Tagged is for connections that carry several VLANs, such as router to switch.</p>
+        <p className="hint">Untagged is for an interface with one normal device, such as a PC. Tagged is for connections that carry several VLANs, such as router to switch.</p>
         <div className="assign-list">
           {data.devices.filter((device) => ports.some((port) => port.deviceId === device.id)).map((device) => (
             <section key={device.id}>
@@ -73,7 +73,7 @@ function AssignVlanForm({ assignment: { vlanId, deviceIds, preselected } }: { as
               })}
             </section>
           ))}
-          {ports.length === 0 && <p>Add a device with ports to the canvas first.</p>}
+          {ports.length === 0 && <p>Add a device with interfaces to the canvas first.</p>}
         </div>
         <div className="actions">
           <button type="button" onClick={close}>Cancel</button>

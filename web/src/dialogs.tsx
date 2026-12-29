@@ -55,11 +55,11 @@ function AddPortsForm({ deviceId }: { deviceId: string }) {
 
   const taken = new Set(names.map((name) => name.toLowerCase()));
   const clash = newNames.find((name) => taken.has(name.toLowerCase()));
-  const problem = !validAmount ? `Enter a number of ports from 1 to ${MAX_PORTS}.`
-    : start.trim() === '' && amount > 1 ? 'Enter a start number to add several ports.'
+  const problem = !validAmount ? `Enter a number of interfaces from 1 to ${MAX_PORTS}.`
+    : start.trim() === '' && amount > 1 ? 'Enter a start number to add several interfaces.'
     : !/^\d{0,6}$/.test(start.trim()) ? 'The start number must be a whole number.'
     : newNames.includes('') ? 'Enter a name.'
-    : clash ? `This device already has a port named ${clash}.`
+    : clash ? `This device already has an interface named ${clash}.`
     : null;
 
   const close = () => useApp.setState({ addPortsTo: null });
@@ -78,10 +78,10 @@ function AddPortsForm({ deviceId }: { deviceId: string }) {
   }
 
   return (
-    <Dialog title={`Add ports to ${device.name}`} onClose={close}>
+    <Dialog title={`Add interfaces to ${device.name}`} onClose={close}>
       <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <div className="columns three">
-          <Field label="Number of ports">
+          <Field label="Number of interfaces">
             {(id) => <input id={id} type="number" min={1} max={MAX_PORTS} autoFocus value={count} onChange={(event) => setCount(event.target.value)} />}
           </Field>
           <Field label="Name prefix">
@@ -106,7 +106,7 @@ function AddPortsForm({ deviceId }: { deviceId: string }) {
         </p>
         <div className="actions">
           <button type="button" onClick={close}>Cancel</button>
-          <button type="submit" className="primary" disabled={problem !== null || saving}>{amount === 1 ? 'Add port' : 'Add ports'}</button>
+          <button type="submit" className="primary" disabled={problem !== null || saving}>{amount === 1 ? 'Add interface' : 'Add interfaces'}</button>
         </div>
       </form>
     </Dialog>

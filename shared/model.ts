@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { formatCidr, formatIp, parseCidr, parseIp } from './ipv4.ts';
 
 export const DEVICE_TYPES = [
-  'internet', 'router', 'switch', 'access-point', 'modem', 'ont', 'server', 'sbc', 'hypervisor', 'vm', 'container', 'service', 'pc', 'laptop', 'phone', 'other',
+  'internet', 'router', 'switch', 'access-point', 'modem', 'ont', 'server', 'sbc', 'hypervisor', 'vm', 'container', 'service', 'tunnel', 'pc', 'laptop', 'phone',
+  'camera', 'doorbell', 'hub', 'plug', 'lamp', 'sensor', 'thermostat', 'speaker', 'tv', 'other',
 ] as const;
 export const PORT_TYPES = ['RJ45', 'SFP', 'SC/APC', 'wifi', 'virtual', 'other'] as const;
 export const PORT_SPEEDS = ['10M', '100M', '1G', '2.5G', '5G', '10G', '25G', '40G', '100G'] as const;
@@ -90,6 +91,8 @@ export const deviceSchema = z.strictObject({
   name: z.string().trim().max(100, 'Name is too long'),
   type: z.enum(DEVICE_TYPES),
   notes,
+  vendor: z.string().trim().max(100, 'The manufacturer name is too long').default(''),
+  model: z.string().trim().max(100, 'The model name is too long').default(''),
   firmware: z.string().trim().max(100, 'The firmware version is too long').default(''),
   /** The device that software runs on. */
   hostId: id.nullable().default(null),
@@ -97,6 +100,8 @@ export const deviceSchema = z.strictObject({
   servicePort: z.number({ error: PORT_NUMBER }).int(PORT_NUMBER).min(1, PORT_NUMBER).max(65535, PORT_NUMBER).nullable().default(null),
   domain: domain.default(''),
   access: z.enum(ACCESS_TYPES).nullable().default(null),
+  /** The tunnel or reverse proxy that makes a container or service public. */
+  publishedViaId: id.nullable().default(null),
 }).refine((device) => device.type === 'internet' || device.name !== '', { message: 'Name is required', path: ['name'] });
 /** What to call a device in lists and messages. */
 export const displayName = (device: { name: string }) => device.name || 'Internet';

@@ -1,13 +1,13 @@
 import {
-  ACCESS_TYPES, CABLE_TYPES, DEVICE_TYPES, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES, ZONE_PATTERNS,
+  ACCESS_TYPES, CABLE_TYPES, DEVICE_TYPES, displayName, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES, ZONE_PATTERNS,
   type Device, type NetworkData, type Operation, type Port, type Zone,
 } from '../../shared/model.ts';
-import { canHavePoe, canHost, isService, isSoftware, linksOfPorts, mediumOf } from '../../shared/rules.ts';
+import { canHavePoe, canHost, canPublishVia, isPublisher, isService, isSoftware, linksOfPorts, mediumOf } from '../../shared/rules.ts';
 import { createVlanLookup } from '../../shared/vlans.ts';
 import { DeviceAddresses } from './DeviceAddresses.tsx';
 import { CheckboxList, ColorField, Field, SelectField, TextField, VlanSelect } from './fields.tsx';
 import { ACCESS_LABELS, DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
-import { addSoftware, commit, describeLink, newId, requestDelete, useApp } from './store.ts';
+import { addSoftware, commit, describeLink, newId, PUBLISH_EDGE, requestDelete, useApp } from './store.ts';
 
 export function Inspector() {
   const data = useApp((state) => state.data)!;
@@ -28,6 +28,12 @@ export function Inspector() {
         <DevicePanel key={device.id} device={device} data={data} />
       ) : isSingleLink ? (
         <LinkPanel key={linkIds[0]} linkId={linkIds[0]!} data={data} />
+      ) : linkIds.length === 1 && count === 1 && linkIds[0]!.startsWith(PUBLISH_EDGE) ? (
+        <>
+          <h2>Public line</h2>
+          <p className="hint">{publicLine(data, linkIds[0]!.slice(PUBLISH_EDGE.length))}</p>
+          <button type="button" className="danger" onClick={() => requestDelete({ links: linkIds })}>Delete line</button>
+        </>
       ) : zone ? (
         <ZonePanel key={zone.id} zone={zone} data={data} />
       ) : count > 0 ? (
@@ -38,8 +44,8 @@ export function Inspector() {
       ) : (
         <>
           <h2>Properties</h2>
-          <p className="hint">Select a device, port or connection to edit it.</p>
-          <p className="hint">Drag from one port to another to connect them. Hold Shift and drag to select several devices.</p>
+          <p className="hint">Select a device, interface or connection to edit it.</p>
+          <p className="hint">Drag from one interface to another to connect them. Hold Shift and drag to select several devices.</p>
         </>
       )}
     </aside>
@@ -79,6 +85,12 @@ function ZonePanel({ zone, data }: { zone: Zone; data: NetworkData }) {
   );
 }
 
+function publicLine(data: NetworkData, deviceId: string): string {
+  const device = data.devices.find((item) => item.id === deviceId);
+  const via = data.devices.find((item) => item.id === device?.publishedViaId);
+  return device && via ? `${displayName(via)} → ${displayName(device)}` : '';
+}
+
 function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
   const openPortId = useApp((state) => state.openPortId);
   const ports = data.ports.filter((port) => port.deviceId === device.id);
@@ -94,14 +106,22 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
 
   const internet = device.type === 'internet';
   const platform = device.type === 'hypervisor' || device.type === 'vm';
-  const group = internet ? 'Internet' : platform ? 'Platform' : isSoftware(device.type) ? 'Service' : 'Device';
+  const group = internet ? 'Internet' : device.type === 'tunnel' ? 'Tunnel' : platform ? 'Platform' : isSoftware(device.type) ? 'Service' : 'Device';
   const hosts = data.devices.filter((host) => host.id !== device.id && canHost(host.type, device.type));
+  const publishers = data.devices.filter((item) => canPublishVia(data.devices, device.id, item.id));
   // Offered where it is common. Under "Runs on", any other device can still be picked.
   const computer = ['server', 'sbc', 'pc', 'laptop', 'other'].includes(device.type);
 
   function changeType(type: Device['type']) {
     const host = data.devices.find((item) => item.id === device.hostId);
-    void update(host && !canHost(host.type, type) ? { type, hostId: null } : { type });
+    const changes: Partial<Omit<Device, 'id'>> = { type };
+    if (host && !canHost(host.type, type)) changes.hostId = null;
+    if (type !== device.type && !(isService(type) && isService(device.type))) changes.publishedViaId = null;
+    const published = isPublisher(type) ? [] : data.devices.filter((item) => item.publishedViaId === device.id);
+    void commit([
+      ...published.map((item): Operation => ({ op: 'update', table: 'devices', id: item.id, changes: { publishedViaId: null } })),
+      { op: 'update', table: 'devices', id: device.id, changes },
+    ]);
   }
 
   return (
@@ -112,6 +132,8 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
         <SelectField label="Type" value={device.type} options={DEVICE_TYPES.filter((type) => type !== 'internet')} labels={DEVICE_TYPE_LABELS}
           onChange={(type) => type && changeType(type)} />
       )}
+      {group === 'Device' && <TextField label="Manufacturer" value={device.vendor} maxLength={100} onCommit={(vendor) => update({ vendor })} />}
+      {group === 'Device' && <TextField label="Model" value={device.model} maxLength={100} onCommit={(model) => update({ model })} />}
       {group === 'Device' && <TextField label="Firmware version" value={device.firmware} maxLength={100} onCommit={(firmware) => update({ firmware })} />}
       {isService(device.type) && (
         <>
@@ -119,7 +141,15 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
             onCommit={(value) => update({ servicePort: value.trim() === '' ? null : Number(value) || 0 })} />
           <TextField label="Domain name" value={device.domain} placeholder="app.example.com" maxLength={253} onCommit={(domain) => update({ domain })} />
           <SelectField label="Reachable" value={device.access} options={ACCESS_TYPES} emptyLabel="Not set" labels={ACCESS_LABELS}
-            onChange={(access) => void update({ access })} />
+            onChange={(access) => void update(access === 'public' ? { access } : { access, publishedViaId: null })} />
+          {device.access === 'public' && (
+            <>
+              <SelectField label="Published via" value={device.publishedViaId} options={publishers.map((item) => item.id)} emptyLabel="Not set"
+                labels={Object.fromEntries(publishers.map((item) => [item.id, item.name]))}
+                onChange={(publishedViaId) => void update({ publishedViaId })} />
+              {publishers.length === 0 && <p className="hint">Add a Cloudflare Tunnel from the Software tab first.</p>}
+            </>
+          )}
         </>
       )}
       {isSoftware(device.type) && (
@@ -132,17 +162,18 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
           <Icon name="plus" size={14} /> Add {type === 'vm' ? 'VM' : type}
         </button>
       ))}
+      {(isService(device.type) || device.type === 'tunnel') && <p className="hint">Drag from an orange point to draw a public line, in this order: internet, tunnel, proxy, service.</p>}
       <TextField label="Notes" value={device.notes} multiline maxLength={5000} onCommit={(notes) => update({ notes })} />
 
       <DeviceAddresses device={device} data={data} />
 
-      {!internet && (
+      {!internet && device.type !== 'tunnel' && (
         <>
           <div className="section-title">
-            <h3>Ports</h3>
-            <button type="button" onClick={() => useApp.setState({ addPortsTo: device.id })}><Icon name="plus" size={14} /> Add ports</button>
+            <h3>Interfaces</h3>
+            <button type="button" onClick={() => useApp.setState({ addPortsTo: device.id })}><Icon name="plus" size={14} /> Add interfaces</button>
           </div>
-          {ports.length === 0 && <p className="hint">This device has no ports yet.</p>}
+          {ports.length === 0 && <p className="hint">This device has no interfaces yet.</p>}
           <ul className="port-list">
             {ports.map((port, index) => {
               const open = port.id === openPortId;
@@ -164,7 +195,7 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
         </>
       )}
 
-      {!internet && <button type="button" className="danger" onClick={() => requestDelete({ devices: [device.id] })}>Delete {group.toLowerCase()}</button>}
+      {(!internet || data.devices.filter((item) => item.type === 'internet').length > 1) && <button type="button" className="danger" onClick={() => requestDelete({ devices: [device.id] })}>Delete {group.toLowerCase()}</button>}
     </>
   );
 }
@@ -193,9 +224,9 @@ function PortForm({ port, data }: { port: Port; data: NetworkData }) {
       </div>
       {canHavePoe(port.type) && <SelectField label="PoE" value={port.poe} options={POE_MODES} labels={POE_LABELS} onChange={(poe) => poe && void update({ poe })} />}
       {port.type === 'wifi' ? (
-        <p className="hint">Wi-Fi ports get their VLANs from the SSIDs, on the Wi-Fi tab.</p>
+        <p className="hint">Wi-Fi interfaces get their VLANs from the SSIDs, on the Wi-Fi tab.</p>
       ) : data.vlans.length === 0 ? (
-        <p className="hint">Add VLANs on the VLANs tab to assign them to this port.</p>
+        <p className="hint">Add VLANs on the VLANs tab to assign them to this interface.</p>
       ) : (
         <>
           <VlanSelect label="Untagged VLAN" vlans={data.vlans} value={port.untaggedVlanId}
@@ -244,7 +275,7 @@ function PortForm({ port, data }: { port: Port; data: NetworkData }) {
           </ul>
         </div>
       )}
-      <button type="button" className="danger" onClick={() => requestDelete({ ports: [port.id] })}>Delete port</button>
+      <button type="button" className="danger" onClick={() => requestDelete({ ports: [port.id] })}>Delete interface</button>
     </div>
   );
 }

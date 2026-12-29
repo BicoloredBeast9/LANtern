@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ChangeRequest, ChangeResponse, NetworkData } from '../shared/model.ts';
 import { deviceSchema } from '../shared/model.ts';
+import { publishEnds } from '../shared/rules.ts';
 import { buildApp, isLocalHost } from './app.ts';
 import { ensureInternet, readState } from './changes.ts';
 import { openDatabase, type Db } from './db/open.ts';
@@ -83,14 +84,13 @@ describe('changes', () => {
     expect((await post([link('l', 'a1', 'nope')])).statusCode).toBe(422);
   });
 
-  test('the internet can only be on the canvas once', async () => {
-    const internet = (id: string): Operations => [{ op: 'insert', table: 'devices', row: { id, name: id, type: 'internet', notes: '' } }];
-    const { inverse } = await change(internet('i1'));
-    const second = await post(internet('i2'));
-    expect(second.statusCode).toBe(422);
-    expect(second.json().message).toMatch(/only be on the canvas once/);
-    expect((await post([{ op: 'update', table: 'devices', id: 'a', changes: { type: 'internet' } }])).statusCode).toBe(422);
-    expect((await post(inverse)).statusCode).toBe(422);
+  test('there can be more globes, but the last one stays', async () => {
+    ensureInternet(db);
+    const [first] = (await getState()).data.devices.filter((item) => item.type === 'internet');
+    await change([{ op: 'insert', table: 'devices', row: { id: 'second', name: 'Internet', type: 'internet', notes: '' } }]);
+    await change([{ op: 'delete', table: 'devices', id: first!.id }]);
+    const response = await post([{ op: 'delete', table: 'devices', id: 'second' }]);
+    expect(response.json().message).toBe('The internet is always on the canvas.');
   });
 
   test('the internet is added once and cannot be deleted', async () => {
@@ -114,8 +114,8 @@ describe('changes', () => {
     await change([link('l1', 'point', 'a1', 'Fiber')]);
     await change([link('l2', 'b1', 'point')]);
     expect((await post([link('l3', 'a1', 'c1')])).json().message).toBe('a1 already has a cable.');
-    expect((await post([link('l3', 'point', 'cw')])).json().message).toMatch(/port for a cable/);
-    expect((await post([port('extra', 'net')])).json().message).toBe('The internet cannot have ports.');
+    expect((await post([link('l3', 'point', 'cw')])).json().message).toMatch(/interface for a cable/);
+    expect((await post([port('extra', 'net')])).json().message).toBe('The internet cannot have interfaces.');
   });
 
   test('accepts an SC/APC port and connects it with a cable', async () => {
@@ -205,7 +205,7 @@ describe('VLANs and SSIDs', () => {
     expect(await refused(vlan('x', 4095))).toMatch('1 to 4094');
     expect(await refused(insert('portTaggedVlans', { id: 'x', portId: 'a1', vlanId: 'v10' }))).toMatch('both tagged and untagged');
     expect(await refused(insert('portTaggedVlans', { id: 'x', portId: 'b1', vlanId: 'v10' }))).toMatch('duplicate');
-    expect(await refused(update('ports', 'aw', { untaggedVlanId: 'v10' }))).toMatch('Wi-Fi ports');
+    expect(await refused(update('ports', 'aw', { untaggedVlanId: 'v10' }))).toMatch('Wi-Fi interfaces');
     expect(await refused(update('ports', 'a1', { untaggedVlanId: 'nope' }))).toMatch('missing data');
     expect(await refused(link('x', 'a1', 'b1', null, 's'))).toMatch('Only Wi-Fi');
   });
@@ -339,10 +339,32 @@ describe('export and import', () => {
     const row = { id: 'app', name: 'app', type: 'container', notes: '' };
     expect(deviceSchema.parse({ ...row, servicePort: 8080, domain: ' https://App.Example.com/ ', access: 'public' }))
       .toMatchObject({ servicePort: 8080, domain: 'app.example.com', access: 'public' });
-    expect(deviceSchema.parse(row)).toMatchObject({ servicePort: null, domain: '', access: null });
+    expect(deviceSchema.parse(row)).toMatchObject({ servicePort: null, domain: '', access: null, publishedViaId: null });
     for (const bad of [{ servicePort: 0 }, { servicePort: 70000 }, { domain: 'not a name' }, { access: 'everyone' }]) {
       expect(deviceSchema.safeParse({ ...row, ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
+  });
+
+  test('a service is published through a tunnel or a proxy, without loops', async () => {
+    const add = (id: string, type: string): Operations => [{ op: 'insert', table: 'devices', row: { id, name: id, type, notes: '' } }];
+    const publish = (id: string, publishedViaId: string): Operations[number] => ({ op: 'update', table: 'devices', id, changes: { publishedViaId } });
+    await change([...add('cf', 'tunnel'), ...add('proxy', 'container'), ...add('web', 'container'), publish('proxy', 'cf'), publish('web', 'proxy')]);
+    expect((await post([publish('proxy', 'web')])).statusCode).toBe(422);
+    expect((await post([publish('a', 'cf')])).json().message).toBe('Only a container or service can be published.');
+    ensureInternet(db);
+    const net = (await getState()).data.devices.find((item) => item.type === 'internet')!.id;
+    expect((await post([publish('web', net)])).statusCode).toBe(422);
+    await change([publish('cf', net)]);
+    const { devices } = (await getState()).data;
+    // A line means the same whichever end it was dragged from.
+    expect(publishEnds(devices, net, 'cf')).toEqual({ id: 'cf', viaId: net });
+    expect(publishEnds(devices, 'cf', 'proxy')).toEqual({ id: 'proxy', viaId: 'cf' });
+    expect(publishEnds(devices, 'proxy', 'web')).toEqual({ id: 'web', viaId: 'proxy' });
+    expect(publishEnds(devices, 'web', net)).toMatch('Draw these lines');
+
+    const removed = await change([{ op: 'delete', table: 'devices', id: 'cf' }]);
+    expect(removed.data.devices.find((item) => item.id === 'proxy')!.publishedViaId).toBeNull();
+    expect((await change(removed.inverse)).data.devices.find((item) => item.id === 'proxy')!.publishedViaId).toBe('cf');
   });
 
   test('the layers stack as hardware, hypervisor, VM and container', async () => {
@@ -468,7 +490,7 @@ describe('migrations', () => {
     db = openDatabase({ dataDir: dir, migrationsDir: addMigration('ALTER TABLE devices ADD extra text;') });
     expect(backups()).toHaveLength(1);
     const copy = new Database(path.join(dir, 'backups', backups()[0]!), { readonly: true });
-    expect(copy.prepare('SELECT * FROM devices').all()).toEqual([{ id: 'a', name: 'a', type: 'other', notes: '', firmware: '', host_id: null, service_port: null, domain: '', access: null }]);
+    expect(copy.prepare('SELECT * FROM devices').all()).toEqual([{ id: 'a', name: 'a', type: 'other', notes: '', firmware: '', vendor: '', model: '', host_id: null, service_port: null, domain: '', access: null, published_via_id: null }]);
     copy.close();
   });
 

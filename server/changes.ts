@@ -22,6 +22,7 @@ type Operations = ChangeRequest['operations'];
 const references: Partial<Record<EditableTable, { table: EditableTable; field: string; onDelete: 'delete' | 'clear' }[]>> = {
   devices: [
     { table: 'devices', field: 'hostId', onDelete: 'clear' },
+    { table: 'devices', field: 'publishedViaId', onDelete: 'clear' },
     { table: 'ports', field: 'deviceId', onDelete: 'delete' },
     { table: 'positions', field: 'deviceId', onDelete: 'delete' },
     { table: 'ssidAccessPoints', field: 'deviceId', onDelete: 'delete' },
@@ -171,7 +172,9 @@ function deleteRow(db: Db, table: EditableTable, id: string, inverse: Operations
   if (deleted.has(key)) return;
   const row = getRow(db, table, id);
   if (!row) throw new ChangeError(404, 'This item no longer exists.');
-  if (table === 'devices' && row.type === 'internet') throw new ChangeError(422, 'The internet is always on the canvas.');
+  if (table === 'devices' && row.type === 'internet' && db.select().from(schema.devices).where(eq(schema.devices.type, 'internet')).all().length === 1) {
+    throw new ChangeError(422, 'The internet is always on the canvas.');
+  }
   deleted.add(key);
 
   for (const reference of references[table] ?? []) {

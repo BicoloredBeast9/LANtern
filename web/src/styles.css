@@ -7,6 +7,7 @@
   --text: light-dark(#17252a, #e4ecec);
   --muted: light-dark(#56686d, #9db0b4);
   --accent: light-dark(#0b7a75, #45c4bc);
+  --public: light-dark(#c2620a, #f0a050);
   --on-accent: light-dark(#ffffff, #0c1b1b);
   --danger: light-dark(#b3261e, #ff9b91);
   --cable: light-dark(#51666d, #a3b7bc);
@@ -63,7 +64,11 @@ textarea { resize: vertical; }
 .side-panel, .inspector { background: var(--surface); padding: 14px; overflow-y: auto; }
 .side-panel { grid-area: side; border-right: 1px solid var(--line); }
 .library ul { margin: 10px -8px 0; }
-.library h3 { margin-top: 16px; color: var(--muted); font-size: 13px; }
+.library summary { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; color: var(--muted); list-style: none; cursor: pointer; }
+.library summary::-webkit-details-marker { display: none; }
+.library summary::after { content: ''; width: 6px; height: 6px; margin-right: 4px; border: solid currentColor; border-width: 0 1.8px 1.8px 0; transform: rotate(-45deg); }
+.library details[open] > summary::after { transform: rotate(45deg); }
+.library h3 { font-size: 13px; }
 .library li button { width: 100%; justify-content: flex-start; gap: 10px; padding: 7px 8px; border-color: transparent; background: none; text-align: left; cursor: grab; }
 .library li .icon { color: var(--accent); }
 .library strong, .library small { display: block; }
@@ -242,6 +247,8 @@ a.button { color: inherit; text-decoration: none; }
 .globe-point.connecting::after { border-radius: 50%; }
 .globe-point.right.connecting::after { inset: -56px 4px -56px -116px; }
 .globe-point.left.connecting::after { inset: -56px -116px -56px 4px; }
+.globe-point.top.connecting::after { inset: 4px -56px -116px -56px; }
+.globe-point.bottom.connecting::after { inset: -116px -56px 4px -56px; }
 
 .zone { width: 100%; height: 100%; border: 2px solid var(--zone); border-radius: 10px; background: color-mix(in srgb, var(--zone) 12%, transparent); }
 .react-flow__node.selected .zone { border-style: dashed; }
@@ -264,6 +271,23 @@ a.button { color: inherit; text-decoration: none; }
 /* Software is smaller than hardware and dashed, like the line to its host. */
 .device.software { width: 180px; border-style: dashed; }
 .device.software.container header { padding: 6px 10px; }
+.device.tunnel { width: 80px; border: 0; background: none; box-shadow: none; text-align: center; }
+.react-flow__node.selected .device.tunnel { box-shadow: 0 0 0 2px var(--accent); }
+.portal { display: block; width: 80px; height: 96px; margin: 0 auto; stroke-linecap: round; }
+.portal .wall { fill: none; stroke: var(--public); stroke-width: 6; }
+.portal .hole { fill: #2b2f33; }
+.portal .depth { fill: none; stroke: #5b6269; stroke-width: 2; }
+.portal .road { fill: none; stroke: #f0a050; stroke-width: 2; stroke-dasharray: 6 6; }
+/* Next to a line that arrives from below, not across it. */
+.caption.aside { left: calc(50% + 10px); transform: none; text-align: left; }
+.react-flow__handle.pub-handle { border-color: var(--public); border-radius: 50%; opacity: 0; }
+.react-flow__handle.pub-handle:not(.connectable) { pointer-events: none; }
+.react-flow__node:hover .pub-handle.connectable, .react-flow__node.selected .pub-handle.connectable, .pub-handle.connectingfrom, .pub-handle.connectingto { opacity: 1; }
+/* The middle of the top is for "runs on". */
+.device.software .react-flow__handle.pub-handle.react-flow__handle-top { left: 75%; }
+.device.software .react-flow__handle.pub-handle.pub-corner { left: 25%; }
+.react-flow__edge.link-publish.selected .react-flow__edge-path { stroke-width: 4; }
+.react-flow__edge.link-publish .react-flow__edge-path { stroke: var(--public); stroke-width: 2; stroke-dasharray: 7 4; --period: 11px; animation: flow 0.6s linear infinite reverse; }
 .device .access { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 4px 10px 6px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 12px; }
 .device .access .domain { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .device .access .badge { margin-left: auto; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; }
@@ -274,6 +298,18 @@ a.button { color: inherit; text-decoration: none; }
 .react-flow__node:hover .host-handle.connectable, .react-flow__node.selected .host-handle.connectable, .host-handle.connectingfrom, .host-handle.connectingto { opacity: 1; }
 .react-flow__edge.link-host { pointer-events: none; }
 .react-flow__edge.link-host .react-flow__edge-path { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 5; }
-.canvas-tools { display: flex; gap: 8px; }
+.canvas-tools { display: flex; flex-wrap: wrap; gap: 8px; right: 0; }
+.canvas-tools button { white-space: nowrap; }
 .canvas-tools button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
 .inspector > button:not(.danger) { align-self: flex-start; }
+
+/* Traffic moves away from the internet, on public lines too. A period is one dash and gap, so the loop has no jump. */
+.link-wifi.flow .react-flow__edge-path { --period: 12px; animation: flow 0.65s linear infinite; }
+.link-virtual.flow .react-flow__edge-path { --period: 6px; animation: flow 0.35s linear infinite; }
+.react-flow__edge.link-host.flow .react-flow__edge-path { --period: 8px; animation: flow 0.45s linear infinite; }
+.flow-dots { display: none; fill: none; stroke: var(--cable); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 0 18; pointer-events: none; }
+.link-cable.flow .flow-dots { --period: 18px; display: inline; animation: flow 1s linear infinite; }
+.react-flow__edge.selected .flow-dots { stroke: var(--accent) !important; stroke-width: 8; }
+.react-flow__edge.flow.flow-back .react-flow__edge-path, .react-flow__edge.flow.flow-back .flow-dots { animation-direction: reverse; }
+@keyframes flow { from { stroke-dashoffset: var(--period); } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .react-flow__edge path { animation: none !important; } }

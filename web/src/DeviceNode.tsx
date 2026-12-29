@@ -1,10 +1,12 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { memo, useEffect, useRef } from 'react';
-import { isService, isSoftware, mediumOf } from '../../shared/rules.ts';
+import { isPublisher, isService, isSoftware, mediumOf } from '../../shared/rules.ts';
 import { label, type PortVlans } from '../../shared/vlans.ts';
 import { ACCESS_LABELS, DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
 import { InternetNode } from './InternetNode.tsx';
+import { PublishHandles } from './PublishHandles.tsx';
 import { selectDevice, useApp, type DeviceNode as DeviceNodeType } from './store.ts';
+import { TunnelNode } from './TunnelNode.tsx';
 
 export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<DeviceNodeType>) {
   const { device, ports, sides, connected, vlans, addresses, problems, foundPorts, hosted } = data;
@@ -23,12 +25,14 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
   }, [id, layout, updateNodeInternals]);
 
   if (device.type === 'internet') return <InternetNode {...data} />;
+  if (device.type === 'tunnel') return <TunnelNode {...data} />;
 
   return (
     <div className={isSoftware(device.type) ? `device software ${device.type}` : 'device'}>
+      {isPublisher(device.type) && <PublishHandles id={id} corner={isSoftware(device.type)} />}
       {/* The ends of the "runs on" lines. Dragging from one to the other says what runs on what. */}
       {isSoftware(device.type) && <Handle id={`guest-${id}`} type="target" position={Position.Top} className="host-handle" isConnectable={showSoftware} title="Drag to what this runs on" />}
-      {device.type !== 'container' && device.type !== 'service' && <Handle id={`host-${id}`} type="source" position={Position.Bottom} className="host-handle" isConnectable={showSoftware} title="Drag to what runs on this" />}
+      {!isPublisher(device.type) && <Handle id={`host-${id}`} type="source" position={Position.Bottom} className="host-handle" isConnectable={showSoftware} title="Drag to what runs on this" />}
       <header>
         <Icon name={device.type} size={20} />
         <div>

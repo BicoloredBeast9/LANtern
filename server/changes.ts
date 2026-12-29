@@ -35,6 +35,7 @@ const references: Partial<Record<EditableTable, { table: EditableTable; field: s
     { table: 'portTaggedVlans', field: 'vlanId', onDelete: 'delete' },
     { table: 'ssids', field: 'vlanId', onDelete: 'clear' },
     { table: 'subnets', field: 'vlanId', onDelete: 'clear' },
+    { table: 'zones', field: 'vlanId', onDelete: 'clear' },
   ],
   ssids: [
     { table: 'links', field: 'ssidId', onDelete: 'clear' },

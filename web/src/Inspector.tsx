@@ -1,11 +1,11 @@
 import {
-  CABLE_TYPES, DEVICE_TYPES, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES,
+  CABLE_TYPES, DEVICE_TYPES, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES, ZONE_PATTERNS,
   type Device, type NetworkData, type Operation, type Port, type Zone,
 } from '../../shared/model.ts';
 import { canHavePoe, linksOfPorts, mediumOf } from '../../shared/rules.ts';
 import { createVlanLookup } from '../../shared/vlans.ts';
 import { DeviceAddresses } from './DeviceAddresses.tsx';
-import { CheckboxList, ColorField, SelectField, TextField, VlanSelect } from './fields.tsx';
+import { CheckboxList, ColorField, Field, SelectField, TextField, VlanSelect } from './fields.tsx';
 import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
 import { commit, describeLink, newId, requestDelete, useApp } from './store.ts';
 
@@ -29,7 +29,7 @@ export function Inspector() {
       ) : isSingleLink ? (
         <LinkPanel key={linkIds[0]} linkId={linkIds[0]!} data={data} />
       ) : zone ? (
-        <ZonePanel key={zone.id} zone={zone} />
+        <ZonePanel key={zone.id} zone={zone} data={data} />
       ) : count > 0 ? (
         <>
           <h2>{count} items selected</h2>
@@ -46,14 +46,34 @@ export function Inspector() {
   );
 }
 
-function ZonePanel({ zone }: { zone: Zone }) {
+const PATTERN_LABELS = { none: 'None', dots: 'Dots', stripes: 'Stripes', grid: 'Grid' } as const;
+
+function ZonePanel({ zone, data }: { zone: Zone; data: NetworkData }) {
   const update = (changes: Partial<Omit<Zone, 'id'>>) => commit([{ op: 'update', table: 'zones', id: zone.id, changes }]);
+  const vlan = data.vlans.find((item) => item.id === zone.vlanId);
   return (
     <>
       <h2>Zone</h2>
-      <TextField label="Name" value={zone.name} required maxLength={100} onCommit={(name) => update({ name })} />
-      <ColorField label="Colour" value={zone.color} onCommit={(color) => void update({ color })} />
-      <p className="hint">Drag the name to move the zone. Drag its edges or corners to resize it.</p>
+      {vlan ? (
+        <Field label="Name">{(id) => <input id={id} value={vlan.name} disabled />}</Field>
+      ) : (
+        <TextField label="Name" value={zone.name} required maxLength={100} onCommit={(name) => update({ name })} />
+      )}
+      {data.vlans.length === 0 ? (
+        <p className="hint">Add VLANs on the VLANs tab to link one to this zone.</p>
+      ) : (
+        <VlanSelect label="VLAN" vlans={data.vlans} value={zone.vlanId} onChange={(vlanId) => void update({ vlanId })} />
+      )}
+      {vlan ? (
+        <p className="hint">The zone has the name and colour of its VLAN.</p>
+      ) : (
+        <ColorField label="Colour" value={zone.color} onCommit={(color) => void update({ color })} />
+      )}
+      <SelectField label="Pattern" value={zone.pattern} options={ZONE_PATTERNS} labels={PATTERN_LABELS}
+        onChange={(pattern) => pattern && void update({ pattern })} />
+      <p className="hint">{zone.locked
+        ? 'This zone is locked. Click the lock on the zone to move or resize it.'
+        : 'Drag the zone to move it. Drag its edges or corners to resize it.'}</p>
       <button type="button" className="danger" onClick={() => requestDelete({ zones: [zone.id] })}>Delete zone</button>
     </>
   );

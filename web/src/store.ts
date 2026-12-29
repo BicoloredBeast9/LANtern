@@ -10,7 +10,7 @@ import type { VlanAssignment } from './AssignVlanDialog.tsx';
 
 export type Side = 'left' | 'right';
 export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans>; addresses: string[]; problems: string[]; foundPorts: string[] }, 'device'>;
-export type ZoneNode = Node<{ zone: Zone }, 'zone'>;
+export type ZoneNode = Node<{ zone: Zone; name: string; color: string }, 'zone'>;
 export type LinkEdge = Edge<{ medium: Medium; problems: string[] }>;
 
 type Operations = ChangeRequest['operations'];
@@ -139,6 +139,12 @@ function receive({ data, revision }: StateResponse) {
   syncGraph();
 }
 
+/** The name and colour a zone is shown with. */
+function zoneLook(data: NetworkData, zone: Zone): { name: string; color: string } {
+  const { name, color } = data.vlans.find((vlan) => vlan.id === zone.vlanId) ?? zone;
+  return { name, color };
+}
+
 /** Rebuilds the canvas from the saved data, keeping what only the canvas knows, such as the selection. */
 function syncGraph() {
   const { data, nodes, edges, openPortId, addPortsTo, pending } = get();
@@ -177,9 +183,8 @@ function syncGraph() {
       height: keepShape ? old.height : zone.height,
       // Behind the connections and devices, also while selected (which adds 1000).
       zIndex: -1001,
-      // Lets the mouse through to the canvas. The name and resize handles turn it back on.
-      style: { pointerEvents: 'none' },
-      data: { zone },
+      draggable: !zone.locked,
+      data: { zone, ...zoneLook(data, zone) },
     };
   });
   set({
@@ -422,7 +427,7 @@ export async function addZone(middle: { x: number; y: number }) {
   }
 
   const id = newId();
-  if (await commit([{ op: 'insert', table: 'zones', row: { id, canvasId: data.canvases[0]!.id, name, color, x, y, width, height } }])) {
+  if (await commit([{ op: 'insert', table: 'zones', row: { id, canvasId: data.canvases[0]!.id, name, color, x, y, width, height, vlanId: null, pattern: 'none', locked: false } }])) {
     set((state) => ({
       nodes: state.nodes.map((node) => ({ ...node, selected: false })),
       zoneNodes: state.zoneNodes.map((node) => ({ ...node, selected: node.id === id })),
@@ -497,6 +502,7 @@ function sideEffects(data: NetworkData, { links = [], ports = [], devices = [], 
     ...data.ipAssignments.filter((item) => item.address && devices.includes(item.deviceId)).map((item) => `${item.address}: IP address is released`),
     ...data.ipAssignments.filter((item) => subnets.includes(item.subnetId)).map((item) => `${deviceName(item.deviceId)}: loses ${item.address ?? 'its dynamic address'}`),
     ...data.pools.filter((pool) => subnets.includes(pool.subnetId)).map((pool) => `Pool ${pool.start} – ${pool.end}: is deleted`),
+    ...data.zones.filter((zone) => isUsed(zone.vlanId)).map((zone) => `Zone ${zoneLook(data, zone).name}: loses its VLAN and is named ${zone.name} again`),
     ...data.subnets.filter((subnet) => isUsed(subnet.vlanId)).map((subnet) => `Subnet ${subnet.cidr}: loses its VLAN`),
     ...data.links.filter((link) => link.ssidId && ssids.includes(link.ssidId)).map((link) => `${describeLink(data, link.id)}: loses its SSID`),
     ...data.ssids.filter((ssid) => isUsed(ssid.vlanId)).map((ssid) => `SSID ${ssid.name}: loses its VLAN`),

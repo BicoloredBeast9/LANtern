@@ -248,7 +248,7 @@ describe('export and import', () => {
     await change([
       row('vlans', { id: 'v', vid: 10, name: 'Main', color: '#112233' }),
       row('vlans', { id: 'v2', vid: 20, name: 'Guest', color: '#445566' }),
-      row('zones', { id: 'z', canvasId: 'main', name: 'Garage', color: '#112233', x: 0, y: 0, width: 400, height: 300 }),
+      row('zones', { id: 'z', canvasId: 'main', name: 'Garage', color: '#112233', x: 0, y: 0, width: 400, height: 300, vlanId: 'v', pattern: 'dots', locked: true }),
       row('ssids', { id: 'w', name: 'Home', vlanId: 'v', band: '5 GHz' }),
       row('subnets', { id: 's', cidr: '10.0.0.0/24', gateway: '10.0.0.1', vlanId: 'v' }),
       row('pools', { id: 'p', subnetId: 's', start: '10.0.0.100', end: '10.0.0.200', type: 'dynamic' }),
@@ -283,6 +283,21 @@ describe('export and import', () => {
     const response = await importFile({ ...file, formatVersion: 2, data });
     expect(response.statusCode, response.body).toBe(200);
     expect((await getState()).data.zones).toEqual([]);
+  });
+
+  test('a zone from before VLANs, patterns and locks imports with none of them', async () => {
+    const file = await exportFile();
+    const zones = file.data.zones.map(({ vlanId: _v, pattern: _p, locked: _l, ...zone }: Record<string, unknown>) => zone);
+    const response = await importFile({ ...file, formatVersion: 3, data: { ...file.data, zones } });
+    expect(response.statusCode, response.body).toBe(200);
+    expect((await getState()).data.zones[0]).toMatchObject({ vlanId: null, pattern: 'none', locked: false });
+  });
+
+  test('deleting a VLAN unlinks it from a zone, and undo links it again', async () => {
+    const before = (await getState()).data;
+    const removed = await change([{ op: 'delete', table: 'vlans', id: 'v' }]);
+    expect(removed.data.zones[0]!.vlanId).toBeNull();
+    expect((await change(removed.inverse)).data).toEqual(before);
   });
 
   test('a zone can be changed and undone, but not made too small', async () => {

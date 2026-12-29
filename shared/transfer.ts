@@ -4,7 +4,7 @@ import { findRuleViolation } from './rules.ts';
 
 const APP = 'network-app';
 /** Raise this when the data model changes, and convert older files in parseExport. */
-const FORMAT_VERSION = 3;
+const FORMAT_VERSION = 4;
 
 export interface ExportFile {
   app: typeof APP;
@@ -34,8 +34,15 @@ export function parseExport(json: unknown): NetworkData {
     throw new Error('This file was exported by a newer version of this app. Update the app first.');
   }
   let input = envelope.data.data;
-  // Version 3 added zones.
-  if (envelope.data.formatVersion < 3 && typeof input === 'object' && input !== null) input = { zones: [], ...input };
+  if (typeof input === 'object' && input !== null) {
+    // Version 3 added zones.
+    if (envelope.data.formatVersion < 3) input = { zones: [], ...input };
+    // Version 4 gave zones a VLAN, a pattern and a lock.
+    const { zones } = input as { zones?: unknown };
+    if (envelope.data.formatVersion < 4 && Array.isArray(zones)) {
+      input = { ...(input as object), zones: zones.map((zone) => ({ vlanId: null, pattern: 'none', locked: false, ...(zone as object) })) };
+    }
+  }
   const parsed = dataSchema.safeParse(input);
   if (!parsed.success) {
     const { path, message } = parsed.error.issues[0]!;

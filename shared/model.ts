@@ -52,6 +52,7 @@ const cidr = z.string().transform((value, ctx) => {
 });
 
 const color = z.string().regex(/^#[0-9a-f]{6}$/i, 'The colour must look like #1a2b3c');
+export const ZONE_PATTERNS = ['none', 'dots', 'stripes', 'grid'] as const;
 export const ZONE_MIN_WIDTH = 160;
 export const ZONE_MIN_HEIGHT = 100;
 const zoneSize = (min: number) => z.number().min(min, 'The zone is too small').max(100_000, 'The zone is too large');
@@ -67,6 +68,11 @@ export const zoneSchema = z.strictObject({
   y: coordinate,
   width: zoneSize(ZONE_MIN_WIDTH),
   height: zoneSize(ZONE_MIN_HEIGHT),
+  /** A zone with a VLAN takes the name and colour of that VLAN. Its own are kept for without one. */
+  vlanId: id.nullable(),
+  pattern: z.enum(ZONE_PATTERNS),
+  /** A locked zone cannot be moved or resized. */
+  locked: z.boolean(),
 });
 export const deviceSchema = z.strictObject({ id, name, type: z.enum(DEVICE_TYPES), notes });
 export const positionSchema = z.strictObject({ id, canvasId: id, deviceId: id, x: coordinate, y: coordinate });

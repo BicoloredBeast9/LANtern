@@ -38,6 +38,9 @@ export const zones = sqliteTable('zones', {
   y: real().notNull(),
   width: real().notNull(),
   height: real().notNull(),
+  vlanId: text('vlan_id').references(() => vlans.id),
+  pattern: text().notNull().default('none'),
+  locked: integer({ mode: 'boolean' }).notNull().default(false),
 });
 
 export const vlans = sqliteTable('vlans', {

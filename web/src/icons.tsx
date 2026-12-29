@@ -1,6 +1,6 @@
 import type { DeviceType } from '../../shared/model.ts';
 
-const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe' | 'close' | 'warning' | 'filter' | 'search' | 'export' | 'import' | 'auto' | 'light' | 'dark', string> = {
+const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe' | 'close' | 'warning' | 'filter' | 'search' | 'export' | 'import' | 'auto' | 'light' | 'dark' | 'lock' | 'unlock', string> = {
   internet: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',
   router: 'M3 14h18v6H3zM7 17h.01M11 17h.01M8 14V5M16 14V5',
   switch: 'M2 8h20v8H2zM6 12h.01M10 12h.01M14 12h.01M18 12h.01',
@@ -26,6 +26,8 @@ const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe
   search: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L21 21',
   export: 'M12 15V4M8 8l4-4 4 4M4 15v5h16v-5',
   import: 'M12 4v11M8 11l4 4 4-4M4 15v5h16v-5',
+  lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  unlock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.5-2',
   auto: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 3v18M12 8l6.5-2M12 12.5l8.8-2.5M12 17l7.5-2.5',
   light: 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19',
   dark: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z',

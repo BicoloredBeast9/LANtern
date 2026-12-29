@@ -10,6 +10,7 @@ import { Inspector } from './Inspector.tsx';
 import { Search } from './Search.tsx';
 import { SidePanel } from './SidePanel.tsx';
 import { load, redo, refresh, requestDelete, undo, useApp } from './store.ts';
+import { ThemeButton } from './ThemeButton.tsx';
 import { Transfer } from './Transfer.tsx';
 import './styles.css';
 
@@ -54,6 +55,7 @@ function Toolbar() {
       )}
       <Search />
       <Transfer />
+      <ThemeButton />
       {showWarnings && <WarningsDialog onClose={() => setShowWarnings(false)} />}
     </header>
   );

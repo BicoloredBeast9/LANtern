@@ -1,5 +1,5 @@
 import { parseIp } from './ipv4.ts';
-import type { NetworkData, Port, PortType } from './model.ts';
+import type { Device, NetworkData, Port, PortType } from './model.ts';
 
 const WIFI_PORT_VLAN = 'Wi-Fi ports get their VLANs from the SSIDs, not from the port.';
 
@@ -9,30 +9,57 @@ export function mediumOf(type: PortType): Medium {
   return type === 'wifi' || type === 'virtual' ? type : 'cable';
 }
 
-type PortsAndLinks = Pick<NetworkData, 'ports' | 'links'>;
+export function canHavePoe(type: PortType): boolean {
+  return mediumOf(type) === 'cable' && type !== 'SC/APC';
+}
+
+/**
+ * The internet has no ports for the user, but a connection always runs between two ports. This is the
+ * hidden port it connects to. It takes any number of cables and is saved with the first connection.
+ */
+export function internetPoint(device: Pick<Device, 'id'>): Port {
+  return {
+    id: `point-${device.id}`, deviceId: device.id, name: 'Internet', type: 'other', speed: null, poe: 'none', mac: null, notes: '', sortOrder: 0,
+    untaggedVlanId: null,
+  };
+}
+
+/** Adds the connection point of the internet if it was not saved yet. */
+export function withInternetPoint<T extends Pick<NetworkData, 'devices' | 'ports'>>(data: T): T {
+  const internet = data.devices.find((device) => device.type === 'internet');
+  if (!internet || data.ports.some((port) => port.deviceId === internet.id)) return data;
+  return { ...data, ports: [...data.ports, internetPoint(internet)] };
+}
+
+export function isInternet(data: Pick<NetworkData, 'devices'>, deviceId: string): boolean {
+  return data.devices.some((device) => device.id === deviceId && device.type === 'internet');
+}
+
+type PortsAndLinks = Pick<NetworkData, 'devices' | 'ports' | 'links'>;
 
 /** Returns why two ports cannot be connected, or null if they can. */
 export function connectionProblem(data: PortsAndLinks, portAId: string, portBId: string): string | null {
   const a = data.ports.find((port) => port.id === portAId);
   const b = data.ports.find((port) => port.id === portBId);
   if (!a || !b) return 'This port no longer exists.';
-  return pairProblem(a, b) ?? occupancyProblem(data.links, a, b);
+  return pairProblem(data, a, b) ?? occupancyProblem(data, a, b);
 }
 
-function pairProblem(a: Port, b: Port): string | null {
+function pairProblem(data: Pick<NetworkData, 'devices'>, a: Port, b: Port): string | null {
   if (a.deviceId === b.deviceId) return 'A port cannot be connected to a port on the same device.';
   if (mediumOf(a.type) !== mediumOf(b.type)) {
+    if (isInternet(data, a.deviceId) || isInternet(data, b.deviceId)) return 'The internet can only be connected to a port for a cable.';
     return `${a.name} (${a.type}) cannot be connected to ${b.name} (${b.type}).`;
   }
   return null;
 }
 
-function occupancyProblem(links: NetworkData['links'], a: Port, b: Port): string | null {
-  for (const link of links) {
+function occupancyProblem(data: PortsAndLinks, a: Port, b: Port): string | null {
+  for (const link of data.links) {
     const ends = [link.portAId, link.portBId];
     if (ends.includes(a.id) && ends.includes(b.id)) return `${a.name} and ${b.name} are already connected.`;
     for (const port of [a, b]) {
-      if (mediumOf(port.type) === 'cable' && ends.includes(port.id)) return `${port.name} already has a cable.`;
+      if (mediumOf(port.type) === 'cable' && ends.includes(port.id) && !isInternet(data, port.deviceId)) return `${port.name} already has a cable.`;
     }
   }
   return null;
@@ -40,6 +67,10 @@ function occupancyProblem(links: NetworkData['links'], a: Port, b: Port): string
 
 /** Checks the whole network. Returns the first broken rule, or null if everything is valid. */
 export function findRuleViolation(data: NetworkData): string | null {
+  const [internet, secondInternet] = data.devices.filter((device) => device.type === 'internet');
+  if (secondInternet) return 'The internet can only be on the canvas once.';
+  if (internet && data.ports.filter((port) => port.deviceId === internet.id).length > 1) return 'The internet cannot have ports.';
+
   const portsById = new Map(data.ports.map((port) => [port.id, port]));
   const namesByDevice = new Map<string, Set<string>>();
   for (const port of data.ports) {
@@ -77,7 +108,7 @@ export function findRuleViolation(data: NetworkData): string | null {
     const a = portsById.get(link.portAId);
     const b = portsById.get(link.portBId);
     if (!a || !b) return 'A connection refers to a port that does not exist.';
-    const problem = pairProblem(a, b);
+    const problem = pairProblem(data, a, b);
     if (problem) return problem;
     const pair = [a.id, b.id].sort().join('|');
     if (pairs.has(pair)) return `${a.name} and ${b.name} are already connected.`;
@@ -89,6 +120,7 @@ export function findRuleViolation(data: NetworkData): string | null {
     }
     if (link.ssidId !== null) return 'Only Wi-Fi connections can have an SSID.';
     for (const port of [a, b]) {
+      if (port.deviceId === internet?.id) continue;
       if (cabled.has(port.id)) return `${port.name} already has a cable.`;
       cabled.add(port.id);
     }

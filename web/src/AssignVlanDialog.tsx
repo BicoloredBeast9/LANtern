@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { NetworkData, Operation, Port } from '../../shared/model.ts';
+import { isInternet } from '../../shared/rules.ts';
 import { label } from '../../shared/vlans.ts';
 import { Dialog } from './Dialog.tsx';
 import { commit, newId, useApp } from './store.ts';
@@ -33,7 +34,7 @@ function AssignVlanForm({ assignment: { vlanId, deviceIds, preselected } }: { as
   const close = () => useApp.setState({ assignVlan: null });
   if (!vlan) return null;
 
-  const ports = data.ports.filter((port) => deviceIds.includes(port.deviceId) && port.type !== 'wifi');
+  const ports = data.ports.filter((port) => deviceIds.includes(port.deviceId) && port.type !== 'wifi' && !isInternet(data, port.deviceId));
   const modeOf = (port: Port) => chosen[port.id] ?? currentMode(data, port, vlanId);
   const operations = ports.flatMap((port): Operation[] => {
     const before = currentMode(data, port, vlanId);

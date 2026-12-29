@@ -1,31 +1,36 @@
 {
   "templates": [
     {
-      "id": "mikrotik-hap-ax3",
-      "name": "MikroTik hAP ax3",
+      "id": "internet",
+      "name": "Internet",
+      "type": "internet",
+      "ports": []
+    },
+    {
+      "id": "generic-modem",
+      "name": "Modem",
+      "type": "modem",
+      "ports": [
+        { "name": "WAN", "type": "other" },
+        { "name": "LAN", "type": "RJ45", "speed": "1G" }
+      ]
+    },
+    {
+      "id": "generic-ont",
+      "name": "ONT",
+      "type": "ont",
+      "ports": [
+        { "name": "WAN", "type": "SC/APC" },
+        { "name": "LAN", "type": "RJ45", "speed": "1G" }
+      ]
+    },
+    {
+      "id": "generic-router",
+      "name": "Router",
       "type": "router",
       "ports": [
-        { "name": "ether1", "type": "RJ45", "speed": "2.5G", "poe": "in/out" },
-        { "prefix": "ether", "start": 2, "count": 4, "type": "RJ45", "speed": "1G" },
-        { "name": "wifi 2.4 GHz", "type": "wifi" },
-        { "name": "wifi 5 GHz", "type": "wifi" }
-      ]
-    },
-    {
-      "id": "tplink-es206gp",
-      "name": "TP-Link ES206GP",
-      "type": "switch",
-      "ports": [
-        { "prefix": "Port ", "start": 1, "count": 4, "type": "RJ45", "speed": "1G", "poe": "out" },
-        { "prefix": "Port ", "start": 5, "count": 2, "type": "RJ45", "speed": "1G" }
-      ]
-    },
-    {
-      "id": "tplink-eap",
-      "name": "TP-Link EAP",
-      "type": "access-point",
-      "ports": [
-        { "name": "LAN", "type": "RJ45", "speed": "1G", "poe": "in" },
+        { "name": "WAN", "type": "RJ45", "speed": "1G" },
+        { "prefix": "LAN ", "start": 1, "count": 4, "type": "RJ45", "speed": "1G" },
         { "name": "wifi 2.4 GHz", "type": "wifi" },
         { "name": "wifi 5 GHz", "type": "wifi" }
       ]
@@ -37,12 +42,37 @@
       "ports": [{ "prefix": "Port ", "start": 1, "count": 8, "type": "RJ45", "speed": "1G" }]
     },
     {
+      "id": "generic-poe-switch-8",
+      "name": "PoE switch, 8 ports",
+      "type": "switch",
+      "ports": [{ "prefix": "Port ", "start": 1, "count": 8, "type": "RJ45", "speed": "1G", "poe": "out" }]
+    },
+    {
+      "id": "generic-access-point",
+      "name": "Access point",
+      "type": "access-point",
+      "ports": [
+        { "name": "LAN", "type": "RJ45", "speed": "1G", "poe": "in" },
+        { "name": "wifi 2.4 GHz", "type": "wifi" },
+        { "name": "wifi 5 GHz", "type": "wifi" }
+      ]
+    },
+    {
       "id": "generic-server",
       "name": "Server",
       "type": "server",
       "ports": [
         { "name": "eth0", "type": "RJ45", "speed": "1G" },
         { "name": "VM bridge", "type": "virtual" }
+      ]
+    },
+    {
+      "id": "generic-sbc",
+      "name": "SBC",
+      "type": "sbc",
+      "ports": [
+        { "name": "Ethernet", "type": "RJ45", "speed": "1G" },
+        { "name": "wifi", "type": "wifi" }
       ]
     },
     {
@@ -71,15 +101,6 @@
       "name": "Phone",
       "type": "phone",
       "ports": [{ "name": "wifi", "type": "wifi" }]
-    },
-    {
-      "id": "generic-modem",
-      "name": "Modem / ONT",
-      "type": "modem",
-      "ports": [
-        { "name": "WAN", "type": "other" },
-        { "name": "LAN", "type": "RJ45", "speed": "1G" }
-      ]
     },
     {
       "id": "empty",

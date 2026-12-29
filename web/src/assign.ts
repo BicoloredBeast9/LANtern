@@ -1,5 +1,6 @@
 import { suggestAddress } from '../../shared/ip.ts';
 import type { Device, NetworkData, Operation, Subnet } from '../../shared/model.ts';
+import { isInternet } from '../../shared/rules.ts';
 import { commit, newId, selectDevice, selectLink, useApp } from './store.ts';
 
 /** Devices that normally only use Wi-Fi, so they do not broadcast an SSID. */
@@ -40,8 +41,9 @@ function likelySubnet(deviceId: string, data: NetworkData): Subnet {
 /** Opens the dialog to assign a VLAN to the dropped port, device or connection. */
 export function dropVlan(vlanId: string, target: { portId?: string; deviceId?: string; linkId?: string }) {
   const data = useApp.getState().data!;
+  if (target.deviceId && isInternet(data, target.deviceId)) return fail('The internet has no ports, so it cannot get a VLAN.');
   const link = data.links.find((item) => item.id === target.linkId);
-  const preselected = data.ports.filter((port) => port.id === target.portId || port.id === link?.portAId || port.id === link?.portBId);
+  const preselected = data.ports.filter((port) => !isInternet(data, port.deviceId) && (port.id === target.portId || port.id === link?.portAId || port.id === link?.portBId));
   const deviceIds = target.deviceId ? [target.deviceId] : [...new Set(preselected.map((port) => port.deviceId))];
   if (deviceIds.length === 0) return fail('Drop a VLAN on a port, device or connection.');
   if (preselected.some((port) => port.type === 'wifi')) {

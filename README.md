@@ -86,12 +86,14 @@ numbered range:
 }
 ```
 
-- Device `type`: `router`, `switch`, `access-point`, `modem`, `server`, `vm`, `pc`, `laptop`, `phone`, `other`
-- Port `type`: `RJ45`, `SFP`, `wifi`, `virtual`, `other`
+- Device `type`: `internet`, `router`, `switch`, `access-point`, `modem`, `ont`, `server`, `sbc`, `vm`, `pc`, `laptop`, `phone`, `other`
+- Port `type`: `RJ45`, `SFP`, `SC/APC`, `wifi`, `virtual`, `other`
 - `speed` (optional): `10M`, `100M`, `1G`, `2.5G`, `5G`, `10G`, `25G`, `40G`, `100G`
 - `poe` (optional): `none`, `in`, `out`, `in/out`
 
 Devices that are already on the canvas do not change.
+A device of type `internet` is drawn as a globe, has no ports and can only be on the canvas once. Drag from
+its edge, or from a port to the globe, to connect it.
 
 ## Search
 
@@ -115,13 +117,18 @@ the search. MAC addresses can be typed in any notation.
 
 - Add subnets on the **IP** tab, with a gateway, a VLAN and pools. **Show addresses** lists used addresses
   and free ranges.
-- Give a device an IP address with **Add IP** on its tile, or by dragging a subnet onto it. The app suggests
-  a free address outside the dynamic pools, which you can change.
+- Give a device an IP address by selecting it and using **Add IP**, or by dragging a subnet onto it. The app
+  suggests a free address outside the dynamic pools, which you can change.
 - Types: _static_ is set on the device itself, _DHCP reservation_ is handed out by the DHCP server as a fixed
   address, and _dynamic_ comes from a pool. Only a dynamic address may be left empty.
 - You get a warning for duplicate addresses, overlapping pools or subnets, a static address in a dynamic
   pool, and addresses, pools or gateways that do not fit their subnet. Warnings never block saving.
 - Only IPv4 is supported.
+
+## Light and dark
+
+The button at the top right switches between automatic, light and dark. Automatic follows your browser.
+The choice is saved per browser.
 
 ## Development
 

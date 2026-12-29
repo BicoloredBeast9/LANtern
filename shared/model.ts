@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { formatCidr, formatIp, parseCidr, parseIp } from './ipv4.ts';
 
 export const DEVICE_TYPES = [
-  'router', 'switch', 'access-point', 'modem', 'server', 'vm', 'pc', 'laptop', 'phone', 'other',
+  'internet', 'router', 'switch', 'access-point', 'modem', 'ont', 'server', 'sbc', 'vm', 'pc', 'laptop', 'phone', 'other',
 ] as const;
-export const PORT_TYPES = ['RJ45', 'SFP', 'wifi', 'virtual', 'other'] as const;
+export const PORT_TYPES = ['RJ45', 'SFP', 'SC/APC', 'wifi', 'virtual', 'other'] as const;
 export const PORT_SPEEDS = ['10M', '100M', '1G', '2.5G', '5G', '10G', '25G', '40G', '100G'] as const;
 export const POE_MODES = ['none', 'in', 'out', 'in/out'] as const;
 export const CABLE_TYPES = ['Cat5e', 'Cat6', 'Cat6a', 'Cat7', 'Cat8', 'Fiber', 'DAC', 'Other'] as const;

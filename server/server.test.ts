@@ -82,6 +82,31 @@ describe('changes', () => {
     expect((await post([link('l', 'a1', 'nope')])).statusCode).toBe(422);
   });
 
+  test('the internet can only be on the canvas once', async () => {
+    const internet = (id: string): Operations => [{ op: 'insert', table: 'devices', row: { id, name: id, type: 'internet', notes: '' } }];
+    const { inverse } = await change(internet('i1'));
+    const second = await post(internet('i2'));
+    expect(second.statusCode).toBe(422);
+    expect(second.json().message).toMatch(/only be on the canvas once/);
+    expect((await post([{ op: 'update', table: 'devices', id: 'a', changes: { type: 'internet' } }])).statusCode).toBe(422);
+    await change(inverse);
+    await change(internet('i2'));
+  });
+
+  test('the internet takes several cables on one hidden point, but no ports or Wi-Fi', async () => {
+    await change([{ op: 'insert', table: 'devices', row: { id: 'net', name: 'Internet', type: 'internet', notes: '' } }, port('point', 'net', 'other')]);
+    await change([link('l1', 'point', 'a1', 'Fiber')]);
+    await change([link('l2', 'b1', 'point')]);
+    expect((await post([link('l3', 'a1', 'c1')])).json().message).toBe('a1 already has a cable.');
+    expect((await post([link('l3', 'point', 'cw')])).json().message).toMatch(/port for a cable/);
+    expect((await post([port('extra', 'net')])).json().message).toBe('The internet cannot have ports.');
+  });
+
+  test('accepts an SC/APC port and connects it with a cable', async () => {
+    await change([port('fiber', 'a', 'SC/APC'), link('l1', 'fiber', 'b1', 'Fiber')]);
+    expect((await post([link('l2', 'fiber', 'c1')])).statusCode).toBe(422);
+  });
+
   test('a wifi port with several connections cannot become RJ45', async () => {
     await change([link('w1', 'aw', 'bw'), link('w2', 'cw', 'aw')]);
     expect((await post([{ op: 'update', table: 'ports', id: 'aw', changes: { type: 'RJ45' } }])).statusCode).toBe(422);

@@ -1,7 +1,7 @@
 import { useReactFlow } from '@xyflow/react';
 import { useState } from 'react';
 import { POE_MODES, PORT_SPEEDS, PORT_TYPES, type Operation, type Port, type PortType } from '../../shared/model.ts';
-import { mediumOf, nextStartNumber } from '../../shared/rules.ts';
+import { canHavePoe, mediumOf, nextStartNumber } from '../../shared/rules.ts';
 import { Dialog } from './Dialog.tsx';
 import { Field, SelectField } from './fields.tsx';
 import { POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
@@ -71,7 +71,7 @@ function AddPortsForm({ deviceId }: { deviceId: string }) {
     const saved = await commit(newNames.map((name, i): Operation => ({
       op: 'insert',
       table: 'ports',
-      row: { id: newId(), deviceId, name, type, speed, poe: mediumOf(type) === 'cable' ? poe : 'none', mac: null, notes: '', sortOrder: first + i, untaggedVlanId: null },
+      row: { id: newId(), deviceId, name, type, speed, poe: canHavePoe(type) ? poe : 'none', mac: null, notes: '', sortOrder: first + i, untaggedVlanId: null },
     })));
     setSaving(false);
     if (saved) close();
@@ -99,7 +99,7 @@ function AddPortsForm({ deviceId }: { deviceId: string }) {
               if (mediumOf(value) !== 'cable') setSpeed(null);
             }} />
           <SelectField label="Speed" value={speed} options={PORT_SPEEDS} emptyLabel="Not set" onChange={setSpeed} />
-          {mediumOf(type) === 'cable' && <SelectField label="PoE" value={poe} options={POE_MODES} labels={POE_LABELS} onChange={(value) => value && setPoe(value)} />}
+          {canHavePoe(type) && <SelectField label="PoE" value={poe} options={POE_MODES} labels={POE_LABELS} onChange={(value) => value && setPoe(value)} />}
         </div>
         <p className={problem ? 'inline-error' : 'hint'} aria-live="polite">
           {problem ?? `Adds ${newNames.length > 3 ? `${newNames[0]} to ${newNames.at(-1)}` : newNames.join(', ')}. ${amount === 1 ? 'Clear the start number to use only the prefix as name.' : ''}`}

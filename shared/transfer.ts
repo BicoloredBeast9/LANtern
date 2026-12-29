@@ -4,7 +4,7 @@ import { findRuleViolation } from './rules.ts';
 
 const APP = 'network-app';
 /** Raise this when the data model changes, and convert older files in parseExport. */
-const FORMAT_VERSION = 1;
+const FORMAT_VERSION = 2;
 
 export interface ExportFile {
   app: typeof APP;

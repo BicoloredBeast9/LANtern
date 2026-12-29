@@ -2,7 +2,7 @@ import {
   CABLE_TYPES, DEVICE_TYPES, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES,
   type Device, type NetworkData, type Operation, type Port,
 } from '../../shared/model.ts';
-import { linksOfPorts, mediumOf } from '../../shared/rules.ts';
+import { canHavePoe, linksOfPorts, mediumOf } from '../../shared/rules.ts';
 import { createVlanLookup } from '../../shared/vlans.ts';
 import { DeviceAddresses } from './DeviceAddresses.tsx';
 import { CheckboxList, SelectField, TextField, VlanSelect } from './fields.tsx';
@@ -53,40 +53,49 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
     ));
   }
 
+  const internet = device.type === 'internet';
+
   return (
     <>
-      <h2>Device</h2>
+      <h2>{internet ? 'Internet' : 'Device'}</h2>
       <TextField label="Name" value={device.name} required maxLength={100} onCommit={(name) => update({ name })} />
-      <SelectField label="Type" value={device.type} options={DEVICE_TYPES} labels={DEVICE_TYPE_LABELS} onChange={(type) => type && void update({ type })} />
+      {!internet && (
+        <SelectField label="Type" value={device.type} options={DEVICE_TYPES.filter((type) => type !== 'internet')} labels={DEVICE_TYPE_LABELS}
+          onChange={(type) => type && void update({ type })} />
+      )}
       <TextField label="Notes" value={device.notes} multiline maxLength={5000} onCommit={(notes) => update({ notes })} />
 
       <DeviceAddresses device={device} data={data} />
 
-      <div className="section-title">
-        <h3>Ports</h3>
-        <button type="button" onClick={() => useApp.setState({ addPortsTo: device.id })}><Icon name="plus" size={14} /> Add ports</button>
-      </div>
-      {ports.length === 0 && <p className="hint">This device has no ports yet.</p>}
-      <ul className="port-list">
-        {ports.map((port, index) => {
-          const open = port.id === openPortId;
-          return (
-            <li key={port.id} className={open ? 'open' : undefined}>
-              <div className="port-row">
-                <button type="button" className="port-toggle" aria-expanded={open} onClick={() => useApp.setState({ openPortId: open ? null : port.id })}>
-                  <span>{port.name}</span>
-                  <small>{[PORT_TYPE_LABELS[port.type], port.speed].filter(Boolean).join(', ')}</small>
-                </button>
-                <button type="button" className="icon-button" aria-label={`Move ${port.name} up`} disabled={index === 0} onClick={() => move(index, -1)}><Icon name="up" size={16} /></button>
-                <button type="button" className="icon-button" aria-label={`Move ${port.name} down`} disabled={index === ports.length - 1} onClick={() => move(index, 1)}><Icon name="down" size={16} /></button>
-              </div>
-              {open && <PortForm port={port} data={data} />}
-            </li>
-          );
-        })}
-      </ul>
+      {!internet && (
+        <>
+          <div className="section-title">
+            <h3>Ports</h3>
+            <button type="button" onClick={() => useApp.setState({ addPortsTo: device.id })}><Icon name="plus" size={14} /> Add ports</button>
+          </div>
+          {ports.length === 0 && <p className="hint">This device has no ports yet.</p>}
+          <ul className="port-list">
+            {ports.map((port, index) => {
+              const open = port.id === openPortId;
+              return (
+                <li key={port.id} className={open ? 'open' : undefined}>
+                  <div className="port-row">
+                    <button type="button" className="port-toggle" aria-expanded={open} onClick={() => useApp.setState({ openPortId: open ? null : port.id })}>
+                      <span>{port.name}</span>
+                      <small>{[PORT_TYPE_LABELS[port.type], port.speed].filter(Boolean).join(', ')}</small>
+                    </button>
+                    <button type="button" className="icon-button" aria-label={`Move ${port.name} up`} disabled={index === 0} onClick={() => move(index, -1)}><Icon name="up" size={16} /></button>
+                    <button type="button" className="icon-button" aria-label={`Move ${port.name} down`} disabled={index === ports.length - 1} onClick={() => move(index, 1)}><Icon name="down" size={16} /></button>
+                  </div>
+                  {open && <PortForm port={port} data={data} />}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
 
-      <button type="button" className="danger" onClick={() => requestDelete({ devices: [device.id] })}>Delete device</button>
+      <button type="button" className="danger" onClick={() => requestDelete({ devices: [device.id] })}>{internet ? 'Delete internet' : 'Delete device'}</button>
     </>
   );
 }
@@ -94,14 +103,13 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
 function PortForm({ port, data }: { port: Port; data: NetworkData }) {
   const links = linksOfPorts(data, [port.id]);
   const update = (changes: Partial<Omit<Port, 'id'>>) => commit([{ op: 'update', table: 'ports', id: port.id, changes }]);
-  const isCable = mediumOf(port.type) === 'cable';
   const taggedRows = new Map(data.portTaggedVlans.filter((item) => item.portId === port.id).map((item) => [item.vlanId, item.id]));
   const untag = (vlanIds: Iterable<string>) => [...vlanIds].filter((id) => taggedRows.has(id))
     .map((id): Operation => ({ op: 'delete', table: 'portTaggedVlans', id: taggedRows.get(id)! }));
 
   function changeType(type: Port['type']) {
     const changes: Partial<Omit<Port, 'id'>> = { type };
-    if (mediumOf(type) !== 'cable') changes.poe = 'none';
+    if (!canHavePoe(type)) changes.poe = 'none';
     if (type === 'wifi') changes.untaggedVlanId = null;
     void commit([...(type === 'wifi' ? untag(taggedRows.keys()) : []), { op: 'update', table: 'ports', id: port.id, changes }]);
   }
@@ -114,7 +122,7 @@ function PortForm({ port, data }: { port: Port; data: NetworkData }) {
           onChange={(type) => type && changeType(type)} />
         <SelectField label="Speed" value={port.speed} options={PORT_SPEEDS} emptyLabel="Not set" onChange={(speed) => void update({ speed })} />
       </div>
-      {isCable && <SelectField label="PoE" value={port.poe} options={POE_MODES} labels={POE_LABELS} onChange={(poe) => poe && void update({ poe })} />}
+      {canHavePoe(port.type) && <SelectField label="PoE" value={port.poe} options={POE_MODES} labels={POE_LABELS} onChange={(poe) => poe && void update({ poe })} />}
       {port.type === 'wifi' ? (
         <p className="hint">Wi-Fi ports get their VLANs from the SSIDs, on the Wi-Fi tab.</p>
       ) : data.vlans.length === 0 ? (

@@ -6,6 +6,7 @@ import { addDevice, freeSpot, useApp } from './store.ts';
 export function Library() {
   const library = useApp((state) => state.library);
   const error = useApp((state) => state.libraryError);
+  const hasInternet = useApp((state) => state.data!.devices.some((device) => device.type === 'internet'));
   const { screenToFlowPosition } = useReactFlow();
 
   function centreOfCanvas() {
@@ -19,21 +20,25 @@ export function Library() {
       <p className="hint">Click to add, or drag onto the canvas.</p>
       {error && <p className="inline-error" role="alert">{error}</p>}
       <ul>
-        {library.map((template) => (
-          <li key={template.id}>
-            <button
-              type="button"
-              {...draggable('template', template.id)}
-              onClick={() => void addDevice(template, freeSpot(centreOfCanvas(), template.ports.length))}
-            >
-              <Icon name={template.type} size={20} />
-              <span>
-                <strong>{template.name}</strong>
-                <small>{DEVICE_TYPE_LABELS[template.type]}, {template.ports.length} {template.ports.length === 1 ? 'port' : 'ports'}</small>
-              </span>
-            </button>
-          </li>
-        ))}
+        {library.map((template) => {
+          const placed = template.type === 'internet' && hasInternet;
+          return (
+            <li key={template.id}>
+              <button
+                type="button"
+                disabled={placed}
+                {...(!placed && draggable('template', template.id))}
+                onClick={() => void addDevice(template, freeSpot(centreOfCanvas(), template.ports.length))}
+              >
+                <Icon name={template.type} size={20} />
+                <span>
+                  <strong>{template.name}</strong>
+                  <small>{placed ? 'Already on the canvas' : template.type === 'internet' ? DEVICE_TYPE_LABELS.internet : `${DEVICE_TYPE_LABELS[template.type]}, ${template.ports.length} ${template.ports.length === 1 ? 'port' : 'ports'}`}</small>
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

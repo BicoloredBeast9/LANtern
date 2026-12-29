@@ -2,8 +2,8 @@ import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflo
 import { memo, useEffect, useRef } from 'react';
 import { mediumOf } from '../../shared/rules.ts';
 import { label, type PortVlans } from '../../shared/vlans.ts';
-import { addAddress } from './assign.ts';
 import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
+import { InternetNode } from './InternetNode.tsx';
 import { selectDevice, useApp, type DeviceNode as DeviceNodeType } from './store.ts';
 
 export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<DeviceNodeType>) {
@@ -20,6 +20,8 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
     knownLayout.current = layout;
     updateNodeInternals(id);
   }, [id, layout, updateNodeInternals]);
+
+  if (device.type === 'internet') return <InternetNode {...data} />;
 
   return (
     <div className="device">
@@ -62,14 +64,6 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
           ))}
         </ul>
       )}
-      <footer className="nodrag">
-        <button type="button" onClick={(event) => { event.stopPropagation(); useApp.setState({ addPortsTo: id }); }}>
-          <Icon name="plus" size={14} /> Add ports
-        </button>
-        <button type="button" onClick={(event) => { event.stopPropagation(); void addAddress(id); }}>
-          <Icon name="plus" size={14} /> Add IP
-        </button>
-      </footer>
     </div>
   );
 });

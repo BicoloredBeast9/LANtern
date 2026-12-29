@@ -1,7 +1,7 @@
 import { Background, ConnectionMode, Controls, ReactFlow, useReactFlow, type Connection, type Edge } from '@xyflow/react';
 import { useCallback, type DragEvent } from 'react';
 import type { Operation } from '../../shared/model.ts';
-import { connectionProblem } from '../../shared/rules.ts';
+import { connectionProblem, withInternetPoint } from '../../shared/rules.ts';
 import { DeviceNode } from './DeviceNode.tsx';
 import { addAddress, dropSsid, dropVlan } from './assign.ts';
 import { dragId, dragKind, dropTarget, highlight } from './drag.ts';
@@ -12,7 +12,7 @@ const FIT_VIEW = { maxZoom: 1, padding: '60px' } as const;
 
 function problemBetween(a: string | null | undefined, b: string | null | undefined): string | null {
   const { data } = useApp.getState();
-  return data && a && b ? connectionProblem(data, a, b) : 'Connect a port to another port.';
+  return data && a && b ? connectionProblem(withInternetPoint(data), a, b) : 'Connect a port to another port.';
 }
 
 export function Canvas() {
@@ -37,7 +37,12 @@ export function Canvas() {
 
   function connect({ sourceHandle, targetHandle }: Connection) {
     if (!sourceHandle || !targetHandle) return;
-    void commit([{ op: 'insert', table: 'links', row: { id: newId(), portAId: sourceHandle, portBId: targetHandle, cableType: null, ssidId: null } }]);
+    const data = useApp.getState().data!;
+    const newPorts = withInternetPoint(data).ports.filter((port) => [sourceHandle, targetHandle].includes(port.id) && !data.ports.includes(port));
+    void commit([
+      ...newPorts.map((row): Operation => ({ op: 'insert', table: 'ports', row })),
+      { op: 'insert', table: 'links', row: { id: newId(), portAId: sourceHandle, portBId: targetHandle, cableType: null, ssidId: null } },
+    ]);
   }
 
   function dragOver(event: DragEvent) {

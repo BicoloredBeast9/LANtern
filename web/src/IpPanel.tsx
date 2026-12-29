@@ -36,7 +36,7 @@ export function SubnetList() {
 
   return (
     <>
-      <p className="hint">{data.subnets.length === 0 ? 'No subnets yet. Add one, then give your devices an IP address.' : 'Drag a subnet onto a device to give it a free IP address, or use Add IP on the device.'}</p>
+      <p className="hint">{data.subnets.length === 0 ? 'No subnets yet. Add one, then give your devices an IP address.' : 'Drag a subnet onto a device to give it a free IP address, or select the device and use Add IP.'}</p>
       <ul className="port-list">
         {data.subnets.map((subnet) => {
           const isOpen = subnet.id === openId;

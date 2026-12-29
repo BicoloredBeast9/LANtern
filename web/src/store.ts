@@ -1,7 +1,7 @@
 import type { Edge, Node } from '@xyflow/react';
 import { create } from 'zustand';
 import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, ImportResponse, NetworkData, Operation, Port, StateResponse } from '../../shared/model.ts';
-import { linksOfPorts, mediumOf, type Medium } from '../../shared/rules.ts';
+import { isInternet, linksOfPorts, mediumOf, withInternetPoint, type Medium } from '../../shared/rules.ts';
 import { compareAssignments, findIpProblems } from '../../shared/ip.ts';
 import { searchDevices, type SearchHit } from '../../shared/search.ts';
 import { createVlanLookup, label, type PortVlans } from '../../shared/vlans.ts';
@@ -156,16 +156,19 @@ function syncGraph() {
   }
 
   const sideOf = new Map<string, Side>();
+  const { ports: allPorts } = withInternetPoint(data);
+  // The globe is narrower than a tile, so compare the middles.
+  const middleOf = (deviceId: string) => (positions.get(deviceId)?.x ?? 0) + (isInternet(data, deviceId) ? 60 : 110);
   set({
     nodes: data.devices.flatMap((device): DeviceNode[] => {
       const position = positions.get(device.id);
       if (!position) return [];
       const old = oldNodes.get(device.id);
-      const ports = data.ports.filter((port) => port.deviceId === device.id);
+      const ports = allPorts.filter((port) => port.deviceId === device.id);
       const sides: Record<string, Side> = {};
       for (const port of ports) {
         const others = neighbours.get(port.id) ?? [];
-        const toLeft = others.filter((id) => (positions.get(id)?.x ?? 0) < position.x).length;
+        const toLeft = others.filter((id) => middleOf(id) < middleOf(device.id)).length;
         sides[port.id] = toLeft > others.length / 2 ? 'left' : 'right';
         sideOf.set(port.id, sides[port.id]!);
       }
@@ -340,7 +343,7 @@ export function selectDevices(deviceIds: string[], portId: string | null = null)
 /** Finds the free spot nearest to the given one, so new devices do not cover others. */
 export function freeSpot(near: { x: number; y: number }, portCount: number) {
   const width = 220;
-  const height = 90 + portCount * 26;
+  const height = 65 + portCount * 26;
   const gap = 40;
   const steps = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5];
   const candidates = steps
@@ -383,7 +386,8 @@ export function selectLink(linkId: string) {
 
 export function describePort(data: NetworkData, portId: string): string {
   const port = data.ports.find((item) => item.id === portId)!;
-  return `${data.devices.find((device) => device.id === port.deviceId)!.name} / ${port.name}`;
+  const { name } = data.devices.find((device) => device.id === port.deviceId)!;
+  return isInternet(data, port.deviceId) ? name : `${name} / ${port.name}`;
 }
 
 export function describeLink(data: NetworkData, linkId: string): string {

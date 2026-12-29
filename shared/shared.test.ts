@@ -18,15 +18,16 @@ test('nextStartNumber skips names that are taken', () => {
   expect(nextStartNumber(['eth1', 'eth2', 'eth5'], 'eth', 3)).toBe(6);
 });
 
-test('the bundled library matches the requested hardware', () => {
+test('the bundled library is valid and expands port ranges', () => {
   const templates = parseLibrary(JSON.parse(fs.readFileSync('library/devices.json', 'utf8')));
   const ports = (id: string) => templates.find((t) => t.id === id)!.ports;
 
-  expect(ports('mikrotik-hap-ax3').map((p) => p.name)).toEqual([
-    'ether1', 'ether2', 'ether3', 'ether4', 'ether5', 'wifi 2.4 GHz', 'wifi 5 GHz',
+  expect(templates[0]).toMatchObject({ type: 'internet', ports: [] });
+  expect(ports('generic-router').map((p) => p.name)).toEqual([
+    'WAN', 'LAN 1', 'LAN 2', 'LAN 3', 'LAN 4', 'wifi 2.4 GHz', 'wifi 5 GHz',
   ]);
-  expect(ports('mikrotik-hap-ax3')[0]).toMatchObject({ speed: '2.5G', poe: 'in/out' });
-  expect(ports('tplink-es206gp').map((p) => p.poe)).toEqual(['out', 'out', 'out', 'out', 'none', 'none']);
+  expect(ports('generic-poe-switch-8').map((p) => p.poe)).toEqual(Array(8).fill('out'));
   expect(ports('empty')).toEqual([]);
-  expect(templates).toHaveLength(11);
+  expect(ports('generic-ont')[0]).toMatchObject({ name: 'WAN', type: 'SC/APC' });
+  expect(templates).toHaveLength(14);
 });

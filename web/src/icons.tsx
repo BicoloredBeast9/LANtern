@@ -1,11 +1,14 @@
 import type { DeviceType } from '../../shared/model.ts';
 
-const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe' | 'close' | 'warning' | 'filter' | 'search' | 'export' | 'import', string> = {
+const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe' | 'close' | 'warning' | 'filter' | 'search' | 'export' | 'import' | 'auto' | 'light' | 'dark', string> = {
+  internet: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',
   router: 'M3 14h18v6H3zM7 17h.01M11 17h.01M8 14V5M16 14V5',
   switch: 'M2 8h20v8H2zM6 12h.01M10 12h.01M14 12h.01M18 12h.01',
   'access-point': 'M5 19h14M12 19v-6M8.5 10.5a5 5 0 0 1 7 0M5.5 7.5a9 9 0 0 1 13 0',
   modem: 'M4 13h16v7H4zM8 16.5h.01M12 16.5h4M12 13V4M9 7l3-3 3 3',
+  ont: 'M3 13h18v7H3zM7 16.5h.01M11 16.5h.01M17 13V9a5 5 0 0 0-5-5H4M4 2v4',
   server: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',
+  sbc: 'M2 5h20v14H2zM7 9h6v6H7zM17 9h2M17 12h2M17 15h2',
   vm: 'M3 3h13v13H3zM8 20h13V8',
   pc: 'M3 4h18v12H3zM8 20h8M12 16v4',
   laptop: 'M5 5h14v10H5zM2 19h20',
@@ -23,6 +26,9 @@ const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe
   search: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L21 21',
   export: 'M12 15V4M8 8l4-4 4 4M4 15v5h16v-5',
   import: 'M12 4v11M8 11l4 4 4-4M4 15v5h16v-5',
+  auto: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 3v18M12 8l6.5-2M12 12.5l8.8-2.5M12 17l7.5-2.5',
+  light: 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19',
+  dark: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z',
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
@@ -35,11 +41,14 @@ export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: num
 }
 
 export const DEVICE_TYPE_LABELS: Record<DeviceType, string> = {
+  internet: 'Internet connection',
   router: 'Router',
   switch: 'Switch',
   'access-point': 'Access point',
-  modem: 'Modem / ONT',
+  modem: 'Modem',
+  ont: 'ONT',
   server: 'Server',
+  sbc: 'Single-board computer',
   vm: 'VM',
   pc: 'PC',
   laptop: 'Laptop',
@@ -47,5 +56,5 @@ export const DEVICE_TYPE_LABELS: Record<DeviceType, string> = {
   other: 'Other',
 };
 
-export const PORT_TYPE_LABELS = { RJ45: 'RJ45', SFP: 'SFP', wifi: 'Wi-Fi', virtual: 'Virtual', other: 'Other' } as const;
+export const PORT_TYPE_LABELS = { RJ45: 'RJ45', SFP: 'SFP', 'SC/APC': 'SC/APC', wifi: 'Wi-Fi', virtual: 'Virtual', other: 'Other' } as const;
 export const POE_LABELS = { none: 'None', in: 'In', out: 'Out', 'in/out': 'In / out' } as const;

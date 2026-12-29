@@ -1,12 +1,6 @@
 {
   "templates": [
     {
-      "id": "internet",
-      "name": "Internet",
-      "type": "internet",
-      "ports": []
-    },
-    {
       "id": "generic-modem",
       "name": "Modem",
       "type": "modem",

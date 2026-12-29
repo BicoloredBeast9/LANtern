@@ -1,12 +1,12 @@
 import {
-  CABLE_TYPES, DEVICE_TYPES, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES, ZONE_PATTERNS,
+  ACCESS_TYPES, CABLE_TYPES, DEVICE_TYPES, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES, ZONE_PATTERNS,
   type Device, type NetworkData, type Operation, type Port, type Zone,
 } from '../../shared/model.ts';
-import { canHavePoe, canHost, isSoftware, linksOfPorts, mediumOf } from '../../shared/rules.ts';
+import { canHavePoe, canHost, isService, isSoftware, linksOfPorts, mediumOf } from '../../shared/rules.ts';
 import { createVlanLookup } from '../../shared/vlans.ts';
 import { DeviceAddresses } from './DeviceAddresses.tsx';
 import { CheckboxList, ColorField, Field, SelectField, TextField, VlanSelect } from './fields.tsx';
-import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
+import { ACCESS_LABELS, DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
 import { addSoftware, commit, describeLink, newId, requestDelete, useApp } from './store.ts';
 
 export function Inspector() {
@@ -107,12 +107,21 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
   return (
     <>
       <h2>{group}</h2>
-      <TextField label="Name" value={device.name} required maxLength={100} onCommit={(name) => update({ name })} />
+      <TextField label="Name" value={device.name} required={!internet} placeholder={internet ? 'No name' : undefined} maxLength={100} onCommit={(name) => update({ name })} />
       {!internet && (
         <SelectField label="Type" value={device.type} options={DEVICE_TYPES.filter((type) => type !== 'internet')} labels={DEVICE_TYPE_LABELS}
           onChange={(type) => type && changeType(type)} />
       )}
       {group === 'Device' && <TextField label="Firmware version" value={device.firmware} maxLength={100} onCommit={(firmware) => update({ firmware })} />}
+      {isService(device.type) && (
+        <>
+          <TextField label="Port" value={device.servicePort === null ? '' : String(device.servicePort)} placeholder="8080" maxLength={5}
+            onCommit={(value) => update({ servicePort: value.trim() === '' ? null : Number(value) || 0 })} />
+          <TextField label="Domain name" value={device.domain} placeholder="app.example.com" maxLength={253} onCommit={(domain) => update({ domain })} />
+          <SelectField label="Reachable" value={device.access} options={ACCESS_TYPES} emptyLabel="Not set" labels={ACCESS_LABELS}
+            onChange={(access) => void update({ access })} />
+        </>
+      )}
       {isSoftware(device.type) && (
         <SelectField label="Runs on" value={device.hostId} options={hosts.map((host) => host.id)} emptyLabel="Not set"
           labels={Object.fromEntries(hosts.map((host) => [host.id, host.name]))}
@@ -155,7 +164,7 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
         </>
       )}
 
-      <button type="button" className="danger" onClick={() => requestDelete({ devices: [device.id] })}>Delete {group.toLowerCase()}</button>
+      {!internet && <button type="button" className="danger" onClick={() => requestDelete({ devices: [device.id] })}>Delete {group.toLowerCase()}</button>}
     </>
   );
 }

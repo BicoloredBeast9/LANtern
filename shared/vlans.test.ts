@@ -10,7 +10,7 @@ const link = (portAId: string, portBId: string, ssidId: string | null = null): L
 function lookup(ports: Port[], tagged: [port: string, vlan: string][] = [], broadcastBy: string[] = []) {
   const data: NetworkData = {
     canvases: [], positions: [], zones: [], links: [], ports,
-    devices: ports.map((p) => ({ id: p.deviceId, name: p.deviceId, type: 'other', notes: '', firmware: '', hostId: null })),
+    devices: ports.map((p) => ({ id: p.deviceId, name: p.deviceId, type: 'other', notes: '', firmware: '', hostId: null, servicePort: null, domain: '', access: null })),
     vlans: [10, 20, 30].map((vid) => ({ id: `v${vid}`, vid, name: `Net ${vid}`, color: '#123456' })),
     portTaggedVlans: tagged.map(([portId, vlanId], i) => ({ id: `t${i}`, portId, vlanId })),
     ssids: [{ id: 'iot', name: 'IoT', vlanId: 'v20', band: '2.4 GHz' }],

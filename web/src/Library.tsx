@@ -23,7 +23,6 @@ export function SoftwareLibrary() {
 function Templates({ groups }: { groups: { title?: string; types: (type: DeviceType) => boolean }[] }) {
   const library = useApp((state) => state.library);
   const error = useApp((state) => state.libraryError);
-  const hasInternet = useApp((state) => state.data!.devices.some((device) => device.type === 'internet'));
   const { screenToFlowPosition } = useReactFlow();
 
   function centreOfCanvas() {
@@ -33,19 +32,17 @@ function Templates({ groups }: { groups: { title?: string; types: (type: DeviceT
   }
 
   function row(template: DeviceTemplate) {
-    const placed = template.type === 'internet' && hasInternet;
     return (
       <li key={template.id}>
         <button
           type="button"
-          disabled={placed}
-          {...(!placed && draggable('template', template.id))}
+          {...draggable('template', template.id)}
           onClick={() => void addDevice(template, freeSpot(centreOfCanvas(), template.ports.length))}
         >
           <Icon name={template.type} size={20} />
           <span>
             <strong>{template.name}</strong>
-            <small>{placed ? 'Already on the canvas' : template.type === 'internet' ? DEVICE_TYPE_LABELS.internet : template.ports.length === 0 ? DEVICE_TYPE_LABELS[template.type] : `${DEVICE_TYPE_LABELS[template.type]}, ${template.ports.length} ${template.ports.length === 1 ? 'port' : 'ports'}`}</small>
+            <small>{template.ports.length === 0 ? DEVICE_TYPE_LABELS[template.type] : `${DEVICE_TYPE_LABELS[template.type]}, ${template.ports.length} ${template.ports.length === 1 ? 'port' : 'ports'}`}</small>
           </span>
         </button>
       </li>
@@ -59,7 +56,7 @@ function Templates({ groups }: { groups: { title?: string; types: (type: DeviceT
       {groups.map(({ title, types }) => (
         <Fragment key={title ?? ''}>
           {title && <h3>{title}</h3>}
-          <ul>{library.filter((template) => types(template.type)).map(row)}</ul>
+          <ul>{library.filter((template) => template.type !== 'internet' && types(template.type)).map(row)}</ul>
         </Fragment>
       ))}
     </div>

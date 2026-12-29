@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { buildOverview, cidr, countFree, isFree, type Segment } from '../../shared/ip.ts';
 import { formatCidr, formatIp, overlaps, parseCidr, parseIp, sizeOf, type Range } from '../../shared/ipv4.ts';
-import { ASSIGNMENT_TYPES, POOL_TYPES, type NetworkData, type Pool, type Subnet } from '../../shared/model.ts';
+import { ASSIGNMENT_TYPES, displayName, POOL_TYPES, type NetworkData, type Pool, type Subnet } from '../../shared/model.ts';
 import { Dialog } from './Dialog.tsx';
 import { draggable } from './drag.ts';
 import { SelectField, TextField, VlanSelect } from './fields.tsx';
@@ -135,7 +135,7 @@ function OverviewDialog({ subnet, data, onClose }: { subnet: Subnet; data: Netwo
   const free = countFree(segments);
   const pools = data.pools.filter((pool) => pool.subnetId === subnet.id);
   const unknown = data.ipAssignments.filter((item) => item.subnetId === subnet.id && !item.address);
-  const deviceName = (id: string) => data.devices.find((device) => device.id === id)!.name;
+  const deviceName = (id: string) => displayName(data.devices.find((device) => device.id === id)!);
   const number = (value: number) => value.toLocaleString('en');
   const kind = ({ pools: inPools }: Segment) => inPools.some((pool) => pool.type === 'dynamic') ? 'dynamic' : inPools.length > 0 ? 'static' : 'none';
 

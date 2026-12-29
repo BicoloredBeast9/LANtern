@@ -1,5 +1,5 @@
 import { contains, formatIp, overlaps, parseCidr, parseIp, sizeOf, type Range, type Subnet as SubnetRange } from './ipv4.ts';
-import type { IpAssignment, NetworkData, Pool, Subnet } from './model.ts';
+import { displayName, type IpAssignment, type NetworkData, type Pool, type Subnet } from './model.ts';
 
 // Stored values are validated, so they always parse.
 export const ip = (text: string) => parseIp(text)!;
@@ -23,7 +23,7 @@ export interface IpProblem {
 
 export function findIpProblems(data: NetworkData): IpProblem[] {
   const problems: IpProblem[] = [];
-  const deviceName = (id: string) => data.devices.find((device) => device.id === id)!.name;
+  const deviceName = (id: string) => displayName(data.devices.find((device) => device.id === id)!);
   const subnets = data.subnets.map((subnet) => ({ subnet, range: cidr(subnet.cidr) }));
 
   subnets.forEach(({ subnet, range }, i) => {

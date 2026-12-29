@@ -1,8 +1,8 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { memo, useEffect, useRef } from 'react';
-import { isSoftware, mediumOf } from '../../shared/rules.ts';
+import { isService, isSoftware, mediumOf } from '../../shared/rules.ts';
 import { label, type PortVlans } from '../../shared/vlans.ts';
-import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
+import { ACCESS_LABELS, DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
 import { InternetNode } from './InternetNode.tsx';
 import { selectDevice, useApp, type DeviceNode as DeviceNodeType } from './store.ts';
 
@@ -40,6 +40,13 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
         {problems.length > 0 && <i className="device-warning" title={problems.join('\n')}><Icon name="warning" size={16} /></i>}
       </header>
       {hosted && <p className="hosted">{hosted}</p>}
+      {isService(device.type) && (device.domain || device.servicePort || device.access) && (
+        <p className="access">
+          {device.domain && <span className="domain" title={device.domain}>{device.domain}</span>}
+          {device.servicePort && <span>:{device.servicePort}</span>}
+          {device.access && <span className={`badge ${device.access}`}>{ACCESS_LABELS[device.access]}</span>}
+        </p>
+      )}
       {ports.length > 0 && (
         <ul>
           {ports.map((port) => (

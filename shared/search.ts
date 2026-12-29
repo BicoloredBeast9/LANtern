@@ -1,4 +1,4 @@
-import type { NetworkData } from './model.ts';
+import { displayName, type NetworkData } from './model.ts';
 
 export interface SearchHit {
   deviceId: string;
@@ -19,9 +19,9 @@ export function searchDevices(data: NetworkData, query: string): SearchHit[] {
     .map((device) => {
       const addresses = data.ipAssignments.flatMap((item) => (item.deviceId === device.id && item.address?.includes(text) ? [item.address] : []));
       const ports = data.ports.filter((port) => port.deviceId === device.id && port.mac && macPattern?.test(port.mac.replaceAll(':', '')));
-      const name = device.name.toLowerCase();
+      const name = displayName(device).toLowerCase();
       return {
-        hit: { deviceId: device.id, name: device.name, matches: [...addresses, ...ports.map((port) => `${port.name}: ${port.mac}`)], portIds: ports.map((port) => port.id) },
+        hit: { deviceId: device.id, name: displayName(device), matches: [...addresses, ...ports.map((port) => `${port.name}: ${port.mac}`)], portIds: ports.map((port) => port.id) },
         found: name.includes(text) || addresses.length > 0 || ports.length > 0,
         exact: name === text || addresses.includes(text),
       };

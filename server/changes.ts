@@ -1,4 +1,5 @@
 import { asc, eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { rowSchemas, type ChangeRequest, type ChangeResponse, type EditableTable, type NetworkData, type StateResponse } from '../shared/model.ts';
 import { compareAssignments, comparePools, compareSubnets } from '../shared/ip.ts';
@@ -67,6 +68,22 @@ export function readState(db: Db): StateResponse {
       ipAssignments: db.select().from(schema.ipAssignments).all().sort(compareAssignments as never),
     } as NetworkData,
   };
+}
+
+/** The internet is always on the canvas. Adds it where it is missing, such as in a new database or an older export. */
+export function ensureInternet(db: Db) {
+  db.$client.transaction(() => {
+    if (db.select().from(schema.devices).where(eq(schema.devices.type, 'internet')).get()) return;
+    const positions = db.select().from(schema.positions).all();
+    // Above the top left of what is already there, so it covers nothing.
+    const x = positions.length > 0 ? Math.min(...positions.map((position) => position.x)) : 0;
+    const y = positions.length > 0 ? Math.min(...positions.map((position) => position.y)) - 220 : 0;
+    const deviceId = randomUUID();
+    db.insert(schema.devices).values({ id: deviceId, name: 'Internet', type: 'internet', notes: '' }).run();
+    db.insert(schema.positions).values({ id: randomUUID(), canvasId: 'main', deviceId, x, y }).run();
+    const { revision } = db.select().from(schema.meta).get()!;
+    db.update(schema.meta).set({ revision: revision + 1 }).run();
+  }).immediate();
 }
 
 /** Applies all operations or none, and returns the operations that revert them. */
@@ -154,6 +171,7 @@ function deleteRow(db: Db, table: EditableTable, id: string, inverse: Operations
   if (deleted.has(key)) return;
   const row = getRow(db, table, id);
   if (!row) throw new ChangeError(404, 'This item no longer exists.');
+  if (table === 'devices' && row.type === 'internet') throw new ChangeError(422, 'The internet is always on the canvas.');
   deleted.add(key);
 
   for (const reference of references[table] ?? []) {

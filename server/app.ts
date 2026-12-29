@@ -6,7 +6,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { changeRequestSchema, parseLibrary, type ImportResponse, type NetworkData } from '../shared/model.ts';
 import { createExport, parseExport } from '../shared/transfer.ts';
-import { applyChanges, ChangeError, readState, replaceAll } from './changes.ts';
+import { applyChanges, ChangeError, ensureInternet, readState, replaceAll } from './changes.ts';
 import { createBackup, type Db } from './db/open.ts';
 
 interface AppOptions {
@@ -88,7 +88,9 @@ export function buildApp({ db, dataDir, libraryFile, webDir, allowedHosts, logge
       throw new ChangeError(422, (error as Error).message);
     }
     const backup = createBackup(db.$client, dataDir);
-    return { ...replaceAll(db, data), backup: path.basename(backup) };
+    replaceAll(db, data);
+    ensureInternet(db);
+    return { ...readState(db), backup: path.basename(backup) };
   });
 
   // Read on every request, so edits to the file only need a page reload.

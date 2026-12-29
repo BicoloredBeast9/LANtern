@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildApp } from './app.ts';
+import { ensureInternet } from './changes.ts';
 import { openDatabase } from './db/open.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -12,6 +13,7 @@ const db = openDatabase({
   migrationsDir: path.join(root, 'drizzle'),
   log: console.log,
 });
+ensureInternet(db);
 
 const app = buildApp({
   db,

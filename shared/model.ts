@@ -11,6 +11,7 @@ export const CABLE_TYPES = ['Cat5e', 'Cat6', 'Cat6a', 'Cat7', 'Cat8', 'Fiber', '
 export const WIFI_BANDS = ['2.4 GHz', '5 GHz', '2.4 + 5 GHz'] as const;
 export const POOL_TYPES = ['dynamic', 'static'] as const;
 export const ASSIGNMENT_TYPES = ['static', 'dhcp-reservation', 'dynamic'] as const;
+export const ACCESS_TYPES = ['local', 'public'] as const;
 
 export type DeviceType = (typeof DEVICE_TYPES)[number];
 export type PortType = (typeof PORT_TYPES)[number];
@@ -51,6 +52,15 @@ const cidr = z.string().transform((value, ctx) => {
   return z.NEVER;
 });
 
+const PORT_NUMBER = 'The port must be a number from 1 to 65535';
+/** A pasted address such as https://app.example.com/ is stored as just the name. */
+const domain = z.string().transform((value, ctx) => {
+  const host = value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
+  if (host === '' || (host.length <= 253 && /^[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63})*$/.test(host))) return host;
+  ctx.addIssue({ code: 'custom', message: 'The domain name must look like app.example.com' });
+  return z.NEVER;
+});
+
 const color = z.string().regex(/^#[0-9a-f]{6}$/i, 'The colour must look like #1a2b3c');
 export const ZONE_PATTERNS = ['none', 'dots', 'stripes', 'grid'] as const;
 export const ZONE_MIN_WIDTH = 160;
@@ -76,13 +86,21 @@ export const zoneSchema = z.strictObject({
 });
 export const deviceSchema = z.strictObject({
   id,
-  name,
+  /** Only the internet may go without a name. */
+  name: z.string().trim().max(100, 'Name is too long'),
   type: z.enum(DEVICE_TYPES),
   notes,
   firmware: z.string().trim().max(100, 'The firmware version is too long').default(''),
   /** The device that software runs on. */
   hostId: id.nullable().default(null),
-});
+  /** How a container or service is reached. */
+  servicePort: z.number({ error: PORT_NUMBER }).int(PORT_NUMBER).min(1, PORT_NUMBER).max(65535, PORT_NUMBER).nullable().default(null),
+  domain: domain.default(''),
+  access: z.enum(ACCESS_TYPES).nullable().default(null),
+}).refine((device) => device.type === 'internet' || device.name !== '', { message: 'Name is required', path: ['name'] });
+/** What to call a device in lists and messages. */
+export const displayName = (device: { name: string }) => device.name || 'Internet';
+
 export const positionSchema = z.strictObject({ id, canvasId: id, deviceId: id, x: coordinate, y: coordinate });
 export const portSchema = z.strictObject({
   id,

@@ -9,6 +9,9 @@ export type Medium = 'cable' | 'wifi' | 'virtual';
  * The software layers. Each one runs on something in a lower layer, and hardware is below them all.
  * The platform is what other things run on, the services are what you use.
  */
+/** Containers and services can be reached over a port or a domain name. */
+export const isService = (type: DeviceType) => type === 'container' || type === 'service';
+
 const SOFTWARE_LAYERS: Partial<Record<DeviceType, number>> = { hypervisor: 1, vm: 2, container: 3, service: 3 };
 
 export function isSoftware(type: DeviceType): boolean {

@@ -19,7 +19,7 @@ export function InternetNode({ device, ports, sides, addresses, problems }: Devi
         title="Drag to connect the internet"
       />
       <div className="caption">
-        <strong title={device.name}>{device.name}</strong>
+        {device.name && <strong title={device.name}>{device.name}</strong>}
         {addresses.length > 0 && <span title={addresses.join('\n')}>{addresses[0]}{addresses.length > 1 && ` +${addresses.length - 1}`}</span>}
         {problems.length > 0 && <i className="device-warning" title={problems.join('\n')}><Icon name="warning" size={16} /></i>}
       </div>

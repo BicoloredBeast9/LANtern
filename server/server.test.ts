@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ChangeRequest, ChangeResponse, NetworkData } from '../shared/model.ts';
+import { deviceSchema } from '../shared/model.ts';
 import { buildApp, isLocalHost } from './app.ts';
-import { readState } from './changes.ts';
+import { ensureInternet, readState } from './changes.ts';
 import { openDatabase, type Db } from './db/open.ts';
 
 let dir: string;
@@ -89,8 +90,23 @@ describe('changes', () => {
     expect(second.statusCode).toBe(422);
     expect(second.json().message).toMatch(/only be on the canvas once/);
     expect((await post([{ op: 'update', table: 'devices', id: 'a', changes: { type: 'internet' } }])).statusCode).toBe(422);
-    await change(inverse);
-    await change(internet('i2'));
+    expect((await post(inverse)).statusCode).toBe(422);
+  });
+
+  test('the internet is added once and cannot be deleted', async () => {
+    ensureInternet(db);
+    ensureInternet(db);
+    const [internet, ...rest] = (await getState()).data.devices.filter((item) => item.type === 'internet');
+    expect(rest).toEqual([]);
+    expect((await getState()).data.positions.filter((item) => item.deviceId === internet!.id)).toHaveLength(1);
+    const response = await post([{ op: 'delete', table: 'devices', id: internet!.id }]);
+    expect(response.json().message).toBe('The internet is always on the canvas.');
+  });
+
+  test('only the internet may go without a name', () => {
+    const row = { id: 'x', name: ' ', notes: '' };
+    expect(deviceSchema.parse({ ...row, type: 'internet' }).name).toBe('');
+    expect(deviceSchema.safeParse({ ...row, type: 'other' }).success).toBe(false);
   });
 
   test('the internet takes several cables on one hidden point, but no ports or Wi-Fi', async () => {
@@ -258,6 +274,8 @@ describe('export and import', () => {
       row('ipAssignments', { id: 'i', deviceId: 'a', subnetId: 's', address: '10.0.0.2', type: 'static' }),
       link('l', 'a1', 'b1', 'Cat6'), link('lw', 'aw', 'bw', null, 'w'),
     ]);
+    // The running app always has the internet on the canvas.
+    ensureInternet(db);
   });
 
   test('an export restores every table after everything was deleted or changed', async () => {
@@ -317,6 +335,16 @@ describe('export and import', () => {
     expect((await change(removed.inverse)).data.devices).toEqual(before.devices);
   });
 
+  test('a service keeps its port, a cleaned domain name and who can reach it', () => {
+    const row = { id: 'app', name: 'app', type: 'container', notes: '' };
+    expect(deviceSchema.parse({ ...row, servicePort: 8080, domain: ' https://App.Example.com/ ', access: 'public' }))
+      .toMatchObject({ servicePort: 8080, domain: 'app.example.com', access: 'public' });
+    expect(deviceSchema.parse(row)).toMatchObject({ servicePort: null, domain: '', access: null });
+    for (const bad of [{ servicePort: 0 }, { servicePort: 70000 }, { domain: 'not a name' }, { access: 'everyone' }]) {
+      expect(deviceSchema.safeParse({ ...row, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   test('the layers stack as hardware, hypervisor, VM and container', async () => {
     await change([...device('hv'), ...device('vm'), ...device('app')]);
     const run = (id: string, type: string, hostId: string): Operations[number] =>
@@ -367,7 +395,7 @@ describe('export and import', () => {
     await change(device('c'));
     fs.writeFileSync(backupDir(), 'in the way');
     expect((await importFile(file)).statusCode).toBe(500);
-    expect((await getState()).data.devices).toHaveLength(3);
+    expect((await getState()).data.devices).toHaveLength(4);
   });
 });
 
@@ -440,7 +468,7 @@ describe('migrations', () => {
     db = openDatabase({ dataDir: dir, migrationsDir: addMigration('ALTER TABLE devices ADD extra text;') });
     expect(backups()).toHaveLength(1);
     const copy = new Database(path.join(dir, 'backups', backups()[0]!), { readonly: true });
-    expect(copy.prepare('SELECT * FROM devices').all()).toEqual([{ id: 'a', name: 'a', type: 'other', notes: '', firmware: '', host_id: null }]);
+    expect(copy.prepare('SELECT * FROM devices').all()).toEqual([{ id: 'a', name: 'a', type: 'other', notes: '', firmware: '', host_id: null, service_port: null, domain: '', access: null }]);
     copy.close();
   });
 

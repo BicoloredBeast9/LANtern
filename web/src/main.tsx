@@ -85,7 +85,7 @@ function ErrorMessage() {
 function App() {
   const loaded = useApp((state) => state.data !== null);
   const loadError = useApp((state) => state.loadError);
-  const isEmpty = useApp((state) => state.data?.devices.length === 0 && state.data.zones.length === 0);
+  const isEmpty = useApp((state) => state.data?.devices.every((device) => device.type === 'internet') && state.data.zones.length === 0);
 
   useEffect(() => {
     void load();

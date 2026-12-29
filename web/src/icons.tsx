@@ -78,3 +78,5 @@ export function Logo() {
     </svg>
   );
 }
+
+export const ACCESS_LABELS = { local: 'Local only', public: 'Public' } as const;

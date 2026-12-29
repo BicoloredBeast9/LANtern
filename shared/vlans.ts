@@ -1,4 +1,4 @@
-import type { Link, NetworkData, Port, Vlan } from './model.ts';
+import { displayName, type Link, type NetworkData, type Port, type Vlan } from './model.ts';
 
 export interface PortVlans {
   untagged: Vlan | null;
@@ -27,7 +27,7 @@ export function createVlanLookup(data: NetworkData) {
     };
   }
 
-  const nameOf = (port: Port) => `${devicesById.get(port.deviceId)!.name} / ${port.name}`;
+  const nameOf = (port: Port) => `${displayName(devicesById.get(port.deviceId)!)} / ${port.name}`;
 
   function ofLink(link: Link): LinkVlans {
     const a = portsById.get(link.portAId)!;

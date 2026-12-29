@@ -84,7 +84,7 @@ textarea { resize: vertical; }
 .connections li { display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; }
 
 .canvas { grid-area: canvas; position: relative; min-width: 0; }
-.empty { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--muted); pointer-events: none; }
+.empty { position: absolute; inset: 0; display: grid; place-content: end center; padding: 24px 24px 72px; text-align: center; color: var(--muted); pointer-events: none; }
 .toast-area { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 10; width: max-content; max-width: 90%; }
 .toast { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--danger); border-radius: 8px; background: var(--surface); color: var(--danger); box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
 
@@ -264,6 +264,10 @@ a.button { color: inherit; text-decoration: none; }
 /* Software is smaller than hardware and dashed, like the line to its host. */
 .device.software { width: 180px; border-style: dashed; }
 .device.software.container header { padding: 6px 10px; }
+.device .access { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 4px 10px 6px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 12px; }
+.device .access .domain { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device .access .badge { margin-left: auto; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; }
+.device .access .badge.public { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .device .hosted { padding: 4px 12px 6px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 12px; }
 .react-flow__handle.host-handle { border-color: var(--muted); border-radius: 50%; opacity: 0; }
 .react-flow__handle.host-handle:not(.connectable) { pointer-events: none; }

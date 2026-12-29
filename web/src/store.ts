@@ -1,5 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import { create } from 'zustand';
+import { displayName } from '../../shared/model.ts';
 import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, ImportResponse, NetworkData, Operation, Port, StateResponse, Zone } from '../../shared/model.ts';
 import { isInternet, isSoftware, linksOfPorts, mediumOf, withInternetPoint, type Medium } from '../../shared/rules.ts';
 import { compareAssignments, findIpProblems } from '../../shared/ip.ts';
@@ -463,7 +464,7 @@ export async function addDevice(template: DeviceTemplate, at: { x: number; y: nu
 
   const deviceId = newId();
   const saved = await commit([
-    { op: 'insert', table: 'devices', row: { id: deviceId, name, type: template.type, notes: template.notes, firmware: '', hostId: null } },
+    { op: 'insert', table: 'devices', row: { id: deviceId, name, type: template.type, notes: template.notes, firmware: '', servicePort: null, domain: '', access: null, hostId: null } },
     { op: 'insert', table: 'positions', row: { id: newId(), canvasId: data.canvases[0]!.id, deviceId, x, y } },
     ...template.ports.map((port, sortOrder): Operation => ({
       op: 'insert',
@@ -539,7 +540,7 @@ export async function addSoftware(hostId: string, type: Device['type']) {
 
   const deviceId = newId();
   const saved = await commit([
-    { op: 'insert', table: 'devices', row: { id: deviceId, name, type, notes: '', firmware: '', hostId } },
+    { op: 'insert', table: 'devices', row: { id: deviceId, name, type, notes: '', firmware: '', servicePort: null, domain: '', access: null, hostId } },
     { op: 'insert', table: 'positions', row: { id: newId(), canvasId: data.canvases[0]!.id, deviceId, x, y } },
   ]);
   if (saved) selectDevice(deviceId);
@@ -556,7 +557,7 @@ export function selectLink(linkId: string) {
 
 export function describePort(data: NetworkData, portId: string): string {
   const port = data.ports.find((item) => item.id === portId)!;
-  const { name } = data.devices.find((device) => device.id === port.deviceId)!;
+  const name = displayName(data.devices.find((device) => device.id === port.deviceId)!);
   return isInternet(data, port.deviceId) ? name : `${name} / ${port.name}`;
 }
 
@@ -571,10 +572,13 @@ type Deletion = Partial<Record<(typeof DELETABLE)[number], string[]>>;
 /** Deletes items, asking first if anything else is affected. */
 export function requestDelete(deletion: Deletion) {
   const { data } = get();
-  const items = DELETABLE.flatMap((table) => (deletion[table] ?? []).map((id) => ({ table, id })));
+  // The internet stays on the canvas, also when it is part of a selection that is deleted.
+  const devices = deletion.devices?.filter((id) => !data?.devices.some((device) => device.id === id && device.type === 'internet'));
+  const kept = { ...deletion, devices };
+  const items = DELETABLE.flatMap((table) => (kept[table] ?? []).map((id) => ({ table, id })));
   if (!data || items.length === 0) return;
   const run = () => void commit(items.map(({ table, id }): Operation => ({ op: 'delete', table, id })));
-  const details = sideEffects(data, deletion);
+  const details = sideEffects(data, kept);
   if (details.length === 0) return run();
   set({
     confirmation: {
@@ -603,7 +607,7 @@ function sideEffects(data: NetworkData, { links = [], ports = [], devices = [], 
   const allPorts = [...ports, ...data.ports.filter((port) => devices.includes(port.deviceId)).map((port) => port.id)];
   const isUsed = (vlanId: string | null) => vlanId !== null && vlans.includes(vlanId);
   const ssidName = (id: string) => data.ssids.find((ssid) => ssid.id === id)!.name;
-  const deviceName = (id: string) => data.devices.find((device) => device.id === id)!.name;
+  const deviceName = (id: string) => displayName(data.devices.find((device) => device.id === id)!);
   return [
     ...linksOfPorts(data, allPorts).filter((link) => !links.includes(link.id)).map((link) => `${describeLink(data, link.id)}: connection is deleted`),
     ...data.devices.filter((device) => device.hostId && devices.includes(device.hostId) && !devices.includes(device.id))

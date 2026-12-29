@@ -1,19 +1,20 @@
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { memo, useEffect, useRef } from 'react';
-import { mediumOf } from '../../shared/rules.ts';
+import { isSoftware, mediumOf } from '../../shared/rules.ts';
 import { label, type PortVlans } from '../../shared/vlans.ts';
 import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
 import { InternetNode } from './InternetNode.tsx';
 import { selectDevice, useApp, type DeviceNode as DeviceNodeType } from './store.ts';
 
 export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<DeviceNodeType>) {
-  const { device, ports, sides, connected, vlans, addresses, problems, foundPorts } = data;
+  const { device, ports, sides, connected, vlans, addresses, problems, foundPorts, hosted } = data;
   const openPortId = useApp((state) => state.openPortId);
+  const showSoftware = useApp((state) => state.showSoftware);
 
   // Moving a connection point does not resize the tile, so React Flow has to be told. Not on mount:
   // that would make the initial fitView run before all tiles are measured.
   const updateNodeInternals = useUpdateNodeInternals();
-  const layout = ports.map((port) => `${port.id}:${sides[port.id]}`).join();
+  const layout = ports.map((port) => `${port.id}:${sides[port.id]}`).join() + device.type;
   const knownLayout = useRef(layout);
   useEffect(() => {
     if (knownLayout.current === layout) return;
@@ -24,7 +25,10 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
   if (device.type === 'internet') return <InternetNode {...data} />;
 
   return (
-    <div className="device">
+    <div className={isSoftware(device.type) ? `device software ${device.type}` : 'device'}>
+      {/* The ends of the "runs on" lines. Dragging from one to the other says what runs on what. */}
+      {isSoftware(device.type) && <Handle id={`guest-${id}`} type="target" position={Position.Top} className="host-handle" isConnectable={showSoftware} title="Drag to what this runs on" />}
+      {device.type !== 'container' && device.type !== 'service' && <Handle id={`host-${id}`} type="source" position={Position.Bottom} className="host-handle" isConnectable={showSoftware} title="Drag to what runs on this" />}
       <header>
         <Icon name={device.type} size={20} />
         <div>
@@ -35,6 +39,7 @@ export const DeviceNode = memo(function DeviceNode({ id, data }: NodeProps<Devic
         </div>
         {problems.length > 0 && <i className="device-warning" title={problems.join('\n')}><Icon name="warning" size={16} /></i>}
       </header>
+      {hosted && <p className="hosted">{hosted}</p>}
       {ports.length > 0 && (
         <ul>
           {ports.map((port) => (

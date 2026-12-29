@@ -1,7 +1,7 @@
 import type { Edge, Node } from '@xyflow/react';
 import { create } from 'zustand';
 import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, ImportResponse, NetworkData, Operation, Port, StateResponse, Zone } from '../../shared/model.ts';
-import { isInternet, linksOfPorts, mediumOf, withInternetPoint, type Medium } from '../../shared/rules.ts';
+import { isInternet, isSoftware, linksOfPorts, mediumOf, withInternetPoint, type Medium } from '../../shared/rules.ts';
 import { compareAssignments, findIpProblems } from '../../shared/ip.ts';
 import { searchDevices, type SearchHit } from '../../shared/search.ts';
 import { createVlanLookup, label, type PortVlans } from '../../shared/vlans.ts';
@@ -9,7 +9,7 @@ import { createExport } from '../../shared/transfer.ts';
 import type { VlanAssignment } from './AssignVlanDialog.tsx';
 
 export type Side = 'left' | 'right';
-export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans>; addresses: string[]; problems: string[]; foundPorts: string[] }, 'device'>;
+export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans>; addresses: string[]; problems: string[]; foundPorts: string[]; hosted: string }, 'device'>;
 export type ZoneNode = Node<{ zone: Zone; name: string; color: string }, 'zone'>;
 export type LinkEdge = Edge<{ medium: Medium; problems: string[] }>;
 
@@ -21,7 +21,7 @@ export interface Warning {
   target: { linkId: string } | { deviceIds: string[] } | { subnetId: string };
 }
 
-export type Panel = 'devices' | 'vlans' | 'wifi' | 'ip';
+export type Panel = 'devices' | 'software' | 'vlans' | 'wifi' | 'ip';
 
 interface Confirmation {
   title: string;
@@ -47,6 +47,9 @@ interface AppState {
   search: string;
   searchHits: SearchHit[];
   panel: Panel;
+  /** Whether the platform and services are shown on the canvas. */
+  showSoftware: boolean;
+  showHardware: boolean;
   /** Subnet that is opened in the IP panel. */
   openSubnetId: string | null;
   /** IP assignment that is opened in the inspector. */
@@ -64,6 +67,17 @@ interface AppState {
   redoStack: Operations[];
 }
 
+/** The two layers of the canvas that can be hidden. */
+export type Layer = 'hardware' | 'software';
+
+function savedShown(layer: Layer): boolean {
+  try {
+    return localStorage.getItem(layer) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
 export const useApp = create<AppState>(() => ({
   data: null,
   revision: 0,
@@ -76,6 +90,8 @@ export const useApp = create<AppState>(() => ({
   search: '',
   searchHits: [],
   panel: 'devices',
+  showSoftware: savedShown('software'),
+  showHardware: savedShown('hardware'),
   openSubnetId: null,
   openAssignmentId: null,
   assignVlan: null,
@@ -145,9 +161,24 @@ function zoneLook(data: NetworkData, zone: Zone): { name: string; color: string 
   return { name, color };
 }
 
+/** Everything that runs on a device, directly or inside one of its VMs. */
+function guestsOf(data: NetworkData, deviceId: string): Device[] {
+  return data.devices.filter((device) => device.hostId === deviceId).flatMap((guest) => [guest, ...guestsOf(data, guest.id)]);
+}
+
+function countSoftware(guests: Device[]): string {
+  const count = (type: Device['type'], one: string, many: string) => {
+    const total = guests.filter((guest) => guest.type === type).length;
+    return total > 0 && `${total} ${total === 1 ? one : many}`;
+  };
+  return [count('hypervisor', 'hypervisor', 'hypervisors'), count('vm', 'VM', 'VMs'), count('container', 'container', 'containers'), count('service', 'service', 'services')].filter(Boolean).join(', ');
+}
+
 /** Rebuilds the canvas from the saved data, keeping what only the canvas knows, such as the selection. */
 function syncGraph() {
-  const { data, nodes, edges, openPortId, addPortsTo, pending } = get();
+  const { data, nodes, edges, openPortId, addPortsTo, pending, showSoftware, showHardware } = get();
+  const isHidden = (type: Device['type']) => !(isSoftware(type) ? showSoftware : showHardware);
+  const hiddenIds = new Set(data?.devices.filter((device) => isHidden(device.type)).map((device) => device.id));
   if (!data) return;
   const vlanFilter = data.vlans.some((vlan) => vlan.id === get().vlanFilter) ? get().vlanFilter : null;
   const vlanLookup = createVlanLookup(data);
@@ -201,13 +232,20 @@ function syncGraph() {
         sides[port.id] = toLeft > others.length / 2 ? 'left' : 'right';
         sideOf.set(port.id, sides[port.id]!);
       }
+      const hidden = hiddenIds.has(device.id);
+      // With the software hidden, the hardware it runs on stands in for it.
+      const guests = showSoftware ? [] : guestsOf(data, device.id);
+      const found = hitsById.has(device.id) || guests.some((guest) => hitsById.has(guest.id));
       // While a move is still being saved or made, the canvas is ahead of the saved position.
       const keepPosition = old && (old.dragging || pending > 1);
       return [{
         ...old,
         id: device.id,
         type: 'device',
-        className: searchHits.length === 0 ? undefined : hitsById.has(device.id) ? 'search-hit' : 'dimmed',
+        className: searchHits.length === 0 ? undefined : found ? 'search-hit' : 'dimmed',
+        hidden,
+        // What cannot be seen must not be deleted or moved along with a selection.
+        selected: !hidden && (old?.selected ?? false),
         position: keepPosition ? old.position : { x: position.x, y: position.y },
         data: {
           device,
@@ -218,10 +256,11 @@ function syncGraph() {
           addresses: data.ipAssignments.filter((item) => item.deviceId === device.id).sort(compareAssignments).map((item) => item.address ?? 'DHCP'),
           problems: ipProblems.filter((problem) => problem.deviceIds.includes(device.id)).map((problem) => problem.message),
           foundPorts: hitsById.get(device.id)?.portIds ?? [],
+          hosted: countSoftware(guests),
         },
       }];
     }),
-    edges: data.links.map((link): LinkEdge => {
+    edges: [...data.links.map((link): LinkEdge => {
       const a = portsById.get(link.portAId)!;
       const b = portsById.get(link.portBId)!;
       const medium = mediumOf(a.type);
@@ -243,10 +282,23 @@ function syncGraph() {
         className: [`link-${medium}`, problems.length > 0 && 'has-problem', ((vlanFilter && !filtered) || searchHits.length > 0) && 'dimmed'].filter(Boolean).join(' '),
         style: color ? { stroke: color } : undefined,
         label: text || undefined,
-        selected: oldEdges.get(link.id)?.selected ?? false,
+        hidden: hiddenIds.has(a.deviceId) || hiddenIds.has(b.deviceId),
+        selected: !hiddenIds.has(a.deviceId) && !hiddenIds.has(b.deviceId) && (oldEdges.get(link.id)?.selected ?? false),
         data: { medium, problems },
       };
-    }),
+    }), ...data.devices.filter((device) => device.hostId).map((device): LinkEdge => ({
+      id: `host-${device.id}`,
+      source: device.hostId!,
+      sourceHandle: `host-${device.hostId}`,
+      target: device.id,
+      targetHandle: `guest-${device.id}`,
+      type: 'smoothstep',
+      className: vlanFilter || searchHits.length > 0 ? 'link-host dimmed' : 'link-host',
+      hidden: hiddenIds.has(device.id) || hiddenIds.has(device.hostId!),
+      selectable: false,
+      focusable: false,
+      data: { medium: 'virtual', problems: [] },
+    }))],
     searchHits,
     vlanFilter,
     openPortId: openPortId && portsById.has(openPortId) ? openPortId : null,
@@ -362,12 +414,28 @@ export function selectDevice(deviceId: string, portId: string | null = null) {
 }
 
 export function selectDevices(deviceIds: string[], portId: string | null = null) {
+  // Search results and warnings can point at something in a hidden layer.
+  for (const device of get().data?.devices ?? []) {
+    if (deviceIds.includes(device.id)) setLayerShown(isSoftware(device.type) ? 'software' : 'hardware', true);
+  }
   set((state) => ({
     nodes: state.nodes.map((node) => ({ ...node, selected: deviceIds.includes(node.id) })),
     zoneNodes: state.zoneNodes.map((node) => ({ ...node, selected: false })),
     edges: state.edges.map((edge) => ({ ...edge, selected: false })),
     openPortId: portId,
   }));
+}
+
+export function setLayerShown(layer: Layer, shown: boolean) {
+  const key = layer === 'hardware' ? 'showHardware' : 'showSoftware';
+  if (shown === get()[key]) return;
+  set(layer === 'hardware' ? { showHardware: shown } : { showSoftware: shown });
+  try {
+    localStorage.setItem(layer, shown ? 'on' : 'off');
+  } catch {
+    // The browser blocks storage: the choice lasts until the page is reloaded.
+  }
+  syncGraph();
 }
 
 /** Finds the free spot nearest to the given one, so new devices do not cover others. */
@@ -395,7 +463,7 @@ export async function addDevice(template: DeviceTemplate, at: { x: number; y: nu
 
   const deviceId = newId();
   const saved = await commit([
-    { op: 'insert', table: 'devices', row: { id: deviceId, name, type: template.type, notes: template.notes } },
+    { op: 'insert', table: 'devices', row: { id: deviceId, name, type: template.type, notes: template.notes, firmware: '', hostId: null } },
     { op: 'insert', table: 'positions', row: { id: newId(), canvasId: data.canvases[0]!.id, deviceId, x, y } },
     ...template.ports.map((port, sortOrder): Operation => ({
       op: 'insert',
@@ -435,6 +503,46 @@ export async function addZone(middle: { x: number; y: number }) {
       openPortId: null,
     }));
   }
+}
+
+// Also set in styles.css.
+const SOFTWARE_WIDTH = 180;
+
+/** The width of a block, also before it has been measured. */
+function widthOf({ measured, data }: DeviceNode): number {
+  return measured?.width ?? (isSoftware(data.device.type) ? SOFTWARE_WIDTH : 220);
+}
+
+/** Siblings go side by side: one below the other would look as if the lower one runs on the upper one. */
+function spotBelow(near: { x: number; y: number }) {
+  const step = SOFTWARE_WIDTH + 20;
+  const isFree = ({ x, y }: { x: number; y: number }) => get().nodes.every((node) => {
+    const { position, measured } = node;
+    return x + step <= position.x || position.x + widthOf(node) + 20 <= x ||
+      y + 85 <= position.y || position.y + (measured?.height ?? 100) + 20 <= y;
+  });
+  const spots = [0, 1, 2, 3].flatMap((row) => [0, 1, -1, 2, -2, 3, -3].map((column) => ({ x: near.x + column * step, y: near.y + row * 100 })));
+  return spots.find(isFree) ?? near;
+}
+
+/** Adds software that runs on the given device, just below it. */
+export async function addSoftware(hostId: string, type: Device['type']) {
+  const { data, nodes } = get();
+  const host = nodes.find((node) => node.id === hostId);
+  if (!data || !host) return;
+  setLayerShown('software', true);
+  const base = `New ${type === 'vm' ? 'VM' : type}`;
+  const names = new Set(data.devices.map((device) => device.name));
+  let name = base;
+  for (let i = 2; names.has(name); i++) name = `${base} ${i}`;
+  const { x, y } = spotBelow({ x: host.position.x + (widthOf(host) - SOFTWARE_WIDTH) / 2, y: host.position.y + (host.measured?.height ?? 100) + 60 });
+
+  const deviceId = newId();
+  const saved = await commit([
+    { op: 'insert', table: 'devices', row: { id: deviceId, name, type, notes: '', firmware: '', hostId } },
+    { op: 'insert', table: 'positions', row: { id: newId(), canvasId: data.canvases[0]!.id, deviceId, x, y } },
+  ]);
+  if (saved) selectDevice(deviceId);
 }
 
 export function selectLink(linkId: string) {
@@ -498,6 +606,8 @@ function sideEffects(data: NetworkData, { links = [], ports = [], devices = [], 
   const deviceName = (id: string) => data.devices.find((device) => device.id === id)!.name;
   return [
     ...linksOfPorts(data, allPorts).filter((link) => !links.includes(link.id)).map((link) => `${describeLink(data, link.id)}: connection is deleted`),
+    ...data.devices.filter((device) => device.hostId && devices.includes(device.hostId) && !devices.includes(device.id))
+      .map((device) => `${device.name}: no longer runs on ${deviceName(device.hostId!)}`),
     ...data.ssidAccessPoints.filter((item) => devices.includes(item.deviceId)).map((item) => `SSID ${ssidName(item.ssidId)}: loses an access point`),
     ...data.ipAssignments.filter((item) => item.address && devices.includes(item.deviceId)).map((item) => `${item.address}: IP address is released`),
     ...data.ipAssignments.filter((item) => subnets.includes(item.subnetId)).map((item) => `${deviceName(item.deviceId)}: loses ${item.address ?? 'its dynamic address'}`),

@@ -5,10 +5,10 @@ import { createRoot } from 'react-dom/client';
 import { AssignVlanDialog } from './AssignVlanDialog.tsx';
 import { Canvas } from './Canvas.tsx';
 import { AddPortsDialog, ConfirmDialog, WarningsDialog } from './dialogs.tsx';
-import { Icon } from './icons.tsx';
+import { Icon, Logo } from './icons.tsx';
 import { Inspector } from './Inspector.tsx';
 import { Search } from './Search.tsx';
-import { SidePanel } from './SidePanel.tsx';
+import { MainNav, SidePanel } from './SidePanel.tsx';
 import { load, redo, refresh, requestDelete, undo, useApp } from './store.ts';
 import { ThemeButton } from './ThemeButton.tsx';
 import { Transfer } from './Transfer.tsx';
@@ -45,7 +45,8 @@ function Toolbar() {
   const [showWarnings, setShowWarnings] = useState(false);
   return (
     <header className="topbar">
-      <h1>LANtern</h1>
+      <h1><Logo />Netsteading</h1>
+      <MainNav />
       <button type="button" className="icon-button" onClick={() => void undo()} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
       <button type="button" className="icon-button" onClick={() => void redo()} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo"><Icon name="redo" /></button>
       {warnings > 0 && (

@@ -10,6 +10,9 @@ const paths: Record<DeviceType | 'undo' | 'redo' | 'up' | 'down' | 'plus' | 'poe
   server: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',
   sbc: 'M2 5h20v14H2zM7 9h6v6H7zM17 9h2M17 12h2M17 15h2',
   vm: 'M3 3h13v13H3zM8 20h13V8',
+  hypervisor: 'M12 3l9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4',
+  service: 'M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2',
+  container: 'M3 7h18v11H3zM7.5 10v5M12 10v5M16.5 10v5',
   pc: 'M3 4h18v12H3zM8 20h8M12 16v4',
   laptop: 'M5 5h14v10H5zM2 19h20',
   phone: 'M7 2h10v20H7zM11 18h2',
@@ -52,6 +55,9 @@ export const DEVICE_TYPE_LABELS: Record<DeviceType, string> = {
   server: 'Server',
   sbc: 'Single-board computer',
   vm: 'VM',
+  hypervisor: 'Hypervisor',
+  container: 'Container',
+  service: 'Service',
   pc: 'PC',
   laptop: 'Laptop',
   phone: 'Phone',
@@ -60,3 +66,15 @@ export const DEVICE_TYPE_LABELS: Record<DeviceType, string> = {
 
 export const PORT_TYPE_LABELS = { RJ45: 'RJ45', SFP: 'SFP', 'SC/APC': 'SC/APC', wifi: 'Wi-Fi', virtual: 'Virtual', other: 'Other' } as const;
 export const POE_LABELS = { none: 'None', in: 'In', out: 'Out', 'in/out': 'In / out' } as const;
+
+/** The app logo: a house built from connected nodes. */
+export function Logo() {
+  return (
+    <svg className="logo" viewBox="56 41 128 138" fill="currentColor" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path fill="none" strokeWidth="8" d="M70 100 120 55l50 45v65H70zM120 165v-40l-22-17M120 125l22-17" />
+      {[[120, 55], [70, 100], [170, 100], [70, 165], [170, 165], [120, 125]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="11" stroke="none" />)}
+      <circle cx="98" cy="108" r="8" stroke="none" />
+      <circle cx="142" cy="108" r="8" stroke="none" />
+    </svg>
+  );
+}

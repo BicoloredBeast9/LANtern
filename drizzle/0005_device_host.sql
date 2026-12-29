@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `host_id` text REFERENCES devices(id);

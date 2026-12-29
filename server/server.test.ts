@@ -300,6 +300,34 @@ describe('export and import', () => {
     expect((await change(removed.inverse)).data).toEqual(before);
   });
 
+  test('a VM and a container run on a host, and losing the host keeps them', async () => {
+    const run = (id: string, type: string, hostId: string): Operations[number] =>
+      ({ op: 'update', table: 'devices', id, changes: { type, hostId } });
+    await change([...device('vm'), ...device('app')]);
+    await change([run('vm', 'vm', 'b'), run('app', 'container', 'vm')]);
+
+    const wrong = await post([run('vm', 'vm', 'app')]);
+    expect(wrong.statusCode).toBe(422);
+    expect(wrong.json().message).toBe('vm cannot run on app.');
+
+    const before = (await getState()).data;
+    const removed = await change([{ op: 'delete', table: 'devices', id: 'b' }]);
+    expect(removed.data.devices.find((item) => item.id === 'vm')!.hostId).toBeNull();
+    expect(removed.data.devices.find((item) => item.id === 'app')!.hostId).toBe('vm');
+    expect((await change(removed.inverse)).data.devices).toEqual(before.devices);
+  });
+
+  test('the layers stack as hardware, hypervisor, VM and container', async () => {
+    await change([...device('hv'), ...device('vm'), ...device('app')]);
+    const run = (id: string, type: string, hostId: string): Operations[number] =>
+      ({ op: 'update', table: 'devices', id, changes: { type, hostId } });
+    await change([run('hv', 'hypervisor', 'b'), run('vm', 'vm', 'hv'), run('app', 'container', 'hv')]);
+
+    for (const wrong of [run('hv', 'hypervisor', 'vm'), run('vm', 'vm', 'app')]) {
+      expect((await post([wrong])).statusCode).toBe(422);
+    }
+  });
+
   test('a zone can be changed and undone, but not made too small', async () => {
     const before = (await getState()).data;
     const changed = await change([{ op: 'update', table: 'zones', id: 'z', changes: { name: 'Attic', color: '#abcdef', width: 600 } }]);
@@ -412,7 +440,7 @@ describe('migrations', () => {
     db = openDatabase({ dataDir: dir, migrationsDir: addMigration('ALTER TABLE devices ADD extra text;') });
     expect(backups()).toHaveLength(1);
     const copy = new Database(path.join(dir, 'backups', backups()[0]!), { readonly: true });
-    expect(copy.prepare('SELECT * FROM devices').all()).toEqual([{ id: 'a', name: 'a', type: 'other', notes: '' }]);
+    expect(copy.prepare('SELECT * FROM devices').all()).toEqual([{ id: 'a', name: 'a', type: 'other', notes: '', firmware: '', host_id: null }]);
     copy.close();
   });
 

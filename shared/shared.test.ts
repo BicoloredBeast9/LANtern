@@ -29,5 +29,5 @@ test('the bundled library is valid and expands port ranges', () => {
   expect(ports('generic-poe-switch-8').map((p) => p.poe)).toEqual(Array(8).fill('out'));
   expect(ports('empty')).toEqual([]);
   expect(ports('generic-ont')[0]).toMatchObject({ name: 'WAN', type: 'SC/APC' });
-  expect(templates).toHaveLength(14);
+  expect(templates).toHaveLength(17);
 });

@@ -1,12 +1,12 @@
 import { Background, ConnectionMode, Controls, Panel, ReactFlow, useReactFlow, type Connection, type Edge } from '@xyflow/react';
 import { useCallback, useMemo, useRef, type DragEvent } from 'react';
 import type { Operation } from '../../shared/model.ts';
-import { connectionProblem, withInternetPoint } from '../../shared/rules.ts';
+import { connectionProblem, hostingProblem, withInternetPoint } from '../../shared/rules.ts';
 import { DeviceNode } from './DeviceNode.tsx';
 import { addAddress, dropSsid, dropVlan } from './assign.ts';
 import { dragId, dragKind, dropTarget, highlight } from './drag.ts';
 import { Icon } from './icons.tsx';
-import { addDevice, addZone, commit, newId, useApp, type DeviceNode as DeviceNodeType, type LinkEdge, type ZoneNode as ZoneNodeType } from './store.ts';
+import { addDevice, addZone, commit, newId, setLayerShown, useApp, type DeviceNode as DeviceNodeType, type LinkEdge, type ZoneNode as ZoneNodeType } from './store.ts';
 import { ZoneNode } from './ZoneNode.tsx';
 
 type CanvasNode = DeviceNodeType | ZoneNodeType;
@@ -14,9 +14,21 @@ type CanvasNode = DeviceNodeType | ZoneNodeType;
 const nodeTypes = { device: DeviceNode, zone: ZoneNode };
 const FIT_VIEW = { maxZoom: 1, padding: '60px' } as const;
 
+/** The two devices of a "runs on" line, whichever end it was dragged from. Null for other connections. */
+function hostingEnds(a: string, b: string): { hostId: string; guestId: string } | null {
+  const [guest, host] = a.startsWith('guest-') ? [a, b] : [b, a];
+  return host.startsWith('host-') && guest.startsWith('guest-') ? { hostId: host.slice(5), guestId: guest.slice(6) } : null;
+}
+
 function problemBetween(a: string | null | undefined, b: string | null | undefined): string | null {
   const { data } = useApp.getState();
-  return data && a && b ? connectionProblem(withInternetPoint(data), a, b) : 'Connect a port to another port.';
+  if (!data || !a || !b) return 'Connect a port to another port.';
+  const hosting = hostingEnds(a, b);
+  if (hosting) return hostingProblem(data, hosting.hostId, hosting.guestId);
+  if ([a, b].some((id) => id.startsWith('host-') || id.startsWith('guest-'))) {
+    return 'Drag from the bottom of a device to the top of what runs on it.';
+  }
+  return connectionProblem(withInternetPoint(data), a, b);
 }
 
 export function Canvas() {
@@ -24,6 +36,8 @@ export function Canvas() {
   const zoneNodes = useApp((state) => state.zoneNodes);
   const nodes = useMemo((): CanvasNode[] => [...zoneNodes, ...deviceNodes], [zoneNodes, deviceNodes]);
   const canvas = useRef<HTMLDivElement>(null);
+  const showSoftware = useApp((state) => state.showSoftware);
+  const showHardware = useApp((state) => state.showHardware);
   const edges = useApp((state) => state.edges);
   const { screenToFlowPosition } = useReactFlow();
 
@@ -52,6 +66,11 @@ export function Canvas() {
 
   function connect({ sourceHandle, targetHandle }: Connection) {
     if (!sourceHandle || !targetHandle) return;
+    const hosting = hostingEnds(sourceHandle, targetHandle);
+    if (hosting) {
+      void commit([{ op: 'update', table: 'devices', id: hosting.guestId, changes: { hostId: hosting.hostId } }]);
+      return;
+    }
     const data = useApp.getState().data!;
     const newPorts = withInternetPoint(data).ports.filter((port) => [sourceHandle, targetHandle].includes(port.id) && !data.ports.includes(port));
     void commit([
@@ -120,8 +139,14 @@ export function Canvas() {
       fitViewOptions={FIT_VIEW}
     >
       <Background gap={20} />
-      <Panel position="top-left">
+      <Panel position="top-left" className="canvas-tools">
         <button type="button" onClick={addZoneInView}><Icon name="plus" size={14} /> Add zone</button>
+        <button type="button" aria-pressed={showHardware} title="Show or hide the hardware and its cables" onClick={() => setLayerShown('hardware', !showHardware)}>
+          <Icon name="server" size={14} /> Hardware
+        </button>
+        <button type="button" aria-pressed={showSoftware} title="Show or hide the platform and services" onClick={() => setLayerShown('software', !showSoftware)}>
+          <Icon name="container" size={14} /> Software
+        </button>
       </Panel>
       <Controls showInteractive={false} fitViewOptions={FIT_VIEW} />
     </ReactFlow>

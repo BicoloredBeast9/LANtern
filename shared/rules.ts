@@ -1,9 +1,31 @@
 import { parseIp } from './ipv4.ts';
-import type { Device, NetworkData, Port, PortType } from './model.ts';
+import type { Device, DeviceType, NetworkData, Port, PortType } from './model.ts';
 
 const WIFI_PORT_VLAN = 'Wi-Fi ports get their VLANs from the SSIDs, not from the port.';
 
 export type Medium = 'cable' | 'wifi' | 'virtual';
+
+/**
+ * The software layers. Each one runs on something in a lower layer, and hardware is below them all.
+ * The platform is what other things run on, the services are what you use.
+ */
+const SOFTWARE_LAYERS: Partial<Record<DeviceType, number>> = { hypervisor: 1, vm: 2, container: 3, service: 3 };
+
+export function isSoftware(type: DeviceType): boolean {
+  return type in SOFTWARE_LAYERS;
+}
+
+export function canHost(host: DeviceType, guest: DeviceType): boolean {
+  return host !== 'internet' && isSoftware(guest) && (SOFTWARE_LAYERS[host] ?? 0) < SOFTWARE_LAYERS[guest]!;
+}
+
+/** Why the guest cannot run on the host, or null if it can. */
+export function hostingProblem(data: Pick<NetworkData, 'devices'>, hostId: string, guestId: string): string | null {
+  const host = data.devices.find((device) => device.id === hostId);
+  const guest = data.devices.find((device) => device.id === guestId);
+  if (!host || !guest) return 'This device no longer exists.';
+  return canHost(host.type, guest.type) ? null : `${guest.name} cannot run on ${host.name}.`;
+}
 
 export function mediumOf(type: PortType): Medium {
   return type === 'wifi' || type === 'virtual' ? type : 'cable';
@@ -70,6 +92,15 @@ export function findRuleViolation(data: NetworkData): string | null {
   const [internet, secondInternet] = data.devices.filter((device) => device.type === 'internet');
   if (secondInternet) return 'The internet can only be on the canvas once.';
   if (internet && data.ports.filter((port) => port.deviceId === internet.id).length > 1) return 'The internet cannot have ports.';
+
+  const devicesById = new Map(data.devices.map((device) => [device.id, device]));
+  for (const { name, type, hostId } of data.devices) {
+    if (!hostId) continue;
+    if (!isSoftware(type)) return 'Only software can run on another device.';
+    const host = devicesById.get(hostId);
+    if (!host) return 'A device runs on a device that does not exist.';
+    if (!canHost(host.type, type)) return `${name} cannot run on ${host.name}.`;
+  }
 
   const portsById = new Map(data.ports.map((port) => [port.id, port]));
   const namesByDevice = new Map<string, Set<string>>();

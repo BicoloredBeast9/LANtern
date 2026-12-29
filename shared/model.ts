@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { formatCidr, formatIp, parseCidr, parseIp } from './ipv4.ts';
 
 export const DEVICE_TYPES = [
-  'internet', 'router', 'switch', 'access-point', 'modem', 'ont', 'server', 'sbc', 'vm', 'pc', 'laptop', 'phone', 'other',
+  'internet', 'router', 'switch', 'access-point', 'modem', 'ont', 'server', 'sbc', 'hypervisor', 'vm', 'container', 'service', 'pc', 'laptop', 'phone', 'other',
 ] as const;
 export const PORT_TYPES = ['RJ45', 'SFP', 'SC/APC', 'wifi', 'virtual', 'other'] as const;
 export const PORT_SPEEDS = ['10M', '100M', '1G', '2.5G', '5G', '10G', '25G', '40G', '100G'] as const;
@@ -74,7 +74,15 @@ export const zoneSchema = z.strictObject({
   /** A locked zone cannot be moved or resized. */
   locked: z.boolean(),
 });
-export const deviceSchema = z.strictObject({ id, name, type: z.enum(DEVICE_TYPES), notes });
+export const deviceSchema = z.strictObject({
+  id,
+  name,
+  type: z.enum(DEVICE_TYPES),
+  notes,
+  firmware: z.string().trim().max(100, 'The firmware version is too long').default(''),
+  /** The device that software runs on. */
+  hostId: id.nullable().default(null),
+});
 export const positionSchema = z.strictObject({ id, canvasId: id, deviceId: id, x: coordinate, y: coordinate });
 export const portSchema = z.strictObject({
   id,

@@ -2,12 +2,12 @@ import {
   CABLE_TYPES, DEVICE_TYPES, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES, ZONE_PATTERNS,
   type Device, type NetworkData, type Operation, type Port, type Zone,
 } from '../../shared/model.ts';
-import { canHavePoe, linksOfPorts, mediumOf } from '../../shared/rules.ts';
+import { canHavePoe, canHost, isSoftware, linksOfPorts, mediumOf } from '../../shared/rules.ts';
 import { createVlanLookup } from '../../shared/vlans.ts';
 import { DeviceAddresses } from './DeviceAddresses.tsx';
 import { CheckboxList, ColorField, Field, SelectField, TextField, VlanSelect } from './fields.tsx';
 import { DEVICE_TYPE_LABELS, Icon, POE_LABELS, PORT_TYPE_LABELS } from './icons.tsx';
-import { commit, describeLink, newId, requestDelete, useApp } from './store.ts';
+import { addSoftware, commit, describeLink, newId, requestDelete, useApp } from './store.ts';
 
 export function Inspector() {
   const data = useApp((state) => state.data)!;
@@ -93,15 +93,36 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
   }
 
   const internet = device.type === 'internet';
+  const platform = device.type === 'hypervisor' || device.type === 'vm';
+  const group = internet ? 'Internet' : platform ? 'Platform' : isSoftware(device.type) ? 'Service' : 'Device';
+  const hosts = data.devices.filter((host) => host.id !== device.id && canHost(host.type, device.type));
+  // Offered where it is common. Under "Runs on", any other device can still be picked.
+  const computer = ['server', 'sbc', 'pc', 'laptop', 'other'].includes(device.type);
+
+  function changeType(type: Device['type']) {
+    const host = data.devices.find((item) => item.id === device.hostId);
+    void update(host && !canHost(host.type, type) ? { type, hostId: null } : { type });
+  }
 
   return (
     <>
-      <h2>{internet ? 'Internet' : 'Device'}</h2>
+      <h2>{group}</h2>
       <TextField label="Name" value={device.name} required maxLength={100} onCommit={(name) => update({ name })} />
       {!internet && (
         <SelectField label="Type" value={device.type} options={DEVICE_TYPES.filter((type) => type !== 'internet')} labels={DEVICE_TYPE_LABELS}
-          onChange={(type) => type && void update({ type })} />
+          onChange={(type) => type && changeType(type)} />
       )}
+      {group === 'Device' && <TextField label="Firmware version" value={device.firmware} maxLength={100} onCommit={(firmware) => update({ firmware })} />}
+      {isSoftware(device.type) && (
+        <SelectField label="Runs on" value={device.hostId} options={hosts.map((host) => host.id)} emptyLabel="Not set"
+          labels={Object.fromEntries(hosts.map((host) => [host.id, host.name]))}
+          onChange={(hostId) => void update({ hostId })} />
+      )}
+      {(computer || isSoftware(device.type)) && (['hypervisor', 'vm', 'container', 'service'] as const).filter((type) => canHost(device.type, type)).map((type) => (
+        <button key={type} type="button" onClick={() => void addSoftware(device.id, type)}>
+          <Icon name="plus" size={14} /> Add {type === 'vm' ? 'VM' : type}
+        </button>
+      ))}
       <TextField label="Notes" value={device.notes} multiline maxLength={5000} onCommit={(notes) => update({ notes })} />
 
       <DeviceAddresses device={device} data={data} />
@@ -134,7 +155,7 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
         </>
       )}
 
-      <button type="button" className="danger" onClick={() => requestDelete({ devices: [device.id] })}>{internet ? 'Delete internet' : 'Delete device'}</button>
+      <button type="button" className="danger" onClick={() => requestDelete({ devices: [device.id] })}>Delete {group.toLowerCase()}</button>
     </>
   );
 }

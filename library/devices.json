@@ -76,10 +76,28 @@
       ]
     },
     {
+      "id": "generic-hypervisor",
+      "name": "Hypervisor",
+      "type": "hypervisor",
+      "ports": []
+    },
+    {
       "id": "generic-vm",
       "name": "VM",
       "type": "vm",
-      "ports": [{ "name": "eth0", "type": "virtual" }]
+      "ports": []
+    },
+    {
+      "id": "generic-container",
+      "name": "Container",
+      "type": "container",
+      "ports": []
+    },
+    {
+      "id": "generic-service",
+      "name": "Service",
+      "type": "service",
+      "ports": []
     },
     {
       "id": "generic-pc",

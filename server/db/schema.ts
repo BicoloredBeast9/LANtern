@@ -1,4 +1,4 @@
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 export const meta = sqliteTable('meta', {
   id: integer().primaryKey(),
@@ -15,6 +15,8 @@ export const devices = sqliteTable('devices', {
   name: text().notNull(),
   type: text().notNull(),
   notes: text().notNull(),
+  firmware: text().notNull().default(''),
+  hostId: text('host_id').references((): AnySQLiteColumn => devices.id),
 });
 
 export const positions = sqliteTable(

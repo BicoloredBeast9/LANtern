@@ -1,0 +1,1 @@
+ALTER TABLE `devices` ADD `firmware` text DEFAULT '' NOT NULL;

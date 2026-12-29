@@ -20,6 +20,7 @@ type Operations = ChangeRequest['operations'];
 /** What happens to rows that refer to a deleted row. */
 const references: Partial<Record<EditableTable, { table: EditableTable; field: string; onDelete: 'delete' | 'clear' }[]>> = {
   devices: [
+    { table: 'devices', field: 'hostId', onDelete: 'clear' },
     { table: 'ports', field: 'deviceId', onDelete: 'delete' },
     { table: 'positions', field: 'deviceId', onDelete: 'delete' },
     { table: 'ssidAccessPoints', field: 'deviceId', onDelete: 'delete' },

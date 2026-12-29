@@ -4,7 +4,7 @@ import { isInternet } from '../../shared/rules.ts';
 import { commit, newId, selectDevice, selectLink, useApp } from './store.ts';
 
 /** Devices that normally only use Wi-Fi, so they do not broadcast an SSID. */
-const CLIENT_TYPES = ['pc', 'laptop', 'phone', 'vm'];
+const CLIENT_TYPES = ['pc', 'laptop', 'phone', 'hypervisor', 'vm', 'container', 'service'];
 
 export function canBroadcast(data: NetworkData, device: Device): boolean {
   return !CLIENT_TYPES.includes(device.type) && data.ports.some((port) => port.deviceId === device.id && port.type === 'wifi');

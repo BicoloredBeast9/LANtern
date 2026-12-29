@@ -1,4 +1,4 @@
-# Network app
+# LANtern
 
 A self-hosted canvas to draw and document your home network. You enter everything by hand: the app
 does not scan your network or talk to your devices.

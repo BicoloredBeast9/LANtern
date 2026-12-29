@@ -40,12 +40,11 @@ function handleShortcut(event: KeyboardEvent) {
 function Toolbar() {
   const canUndo = useApp((state) => state.undoStack.length > 0);
   const canRedo = useApp((state) => state.redoStack.length > 0);
-  const title = useApp((state) => state.data?.canvases[0]?.name);
   const warnings = useApp((state) => state.warnings.length);
   const [showWarnings, setShowWarnings] = useState(false);
   return (
     <header className="topbar">
-      <h1>{title}</h1>
+      <h1>LANtern</h1>
       <button type="button" className="icon-button" onClick={() => void undo()} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
       <button type="button" className="icon-button" onClick={() => void redo()} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo"><Icon name="redo" /></button>
       {warnings > 0 && (

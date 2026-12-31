@@ -8,6 +8,13 @@ export const DEVICE_TYPES = [
 export const PORT_TYPES = ['RJ45', 'SFP', 'SC/APC', 'wifi', 'virtual', 'other'] as const;
 export const PORT_SPEEDS = ['10M', '100M', '1G', '2.5G', '5G', '10G', '25G', '40G', '100G'] as const;
 export const POE_MODES = ['none', 'in', 'out', 'in/out'] as const;
+/** How a connection is drawn; without a choice the canvas picks. */
+/** The layers of the canvas that can be hidden. */
+export const LAYERS = ['hardware', 'software', 'public'] as const;
+export type Layer = (typeof LAYERS)[number];
+
+export const LINE_SHAPES = ['curved', 'square', 'straight'] as const;
+export type LineShape = (typeof LINE_SHAPES)[number];
 export const CABLE_TYPES = ['Cat5e', 'Cat6', 'Cat6a', 'Cat7', 'Cat8', 'Fiber', 'DAC', 'Other'] as const;
 export const WIFI_BANDS = ['2.4 GHz', '5 GHz', '2.4 + 5 GHz'] as const;
 export const POOL_TYPES = ['dynamic', 'static'] as const;
@@ -92,6 +99,8 @@ export const deviceSchema = z.strictObject({
   type: z.enum(DEVICE_TYPES),
   notes,
   vendor: z.string().trim().max(100, 'The manufacturer name is too long').default(''),
+  /** Only for the internet, which can be put in one layer. Without it, it shows with the hardware and with public access. */
+  layer: z.enum(LAYERS).nullable().default(null),
   model: z.string().trim().max(100, 'The model name is too long').default(''),
   firmware: z.string().trim().max(100, 'The firmware version is too long').default(''),
   /** The device that software runs on. */
@@ -124,6 +133,7 @@ export const linkSchema = z.strictObject({
   portAId: id,
   portBId: id,
   cableType: z.enum(CABLE_TYPES).nullable(),
+  lineShape: z.enum(LINE_SHAPES).nullable().default(null),
   /** Which SSID a Wi-Fi connection uses. */
   ssidId: id.nullable(),
 });

@@ -5,12 +5,12 @@ import { createVlanLookup, nextVid } from './vlans.ts';
 const port = (id: string, untaggedVlanId: string | null = null, type: Port['type'] = 'RJ45'): Port => ({
   id, deviceId: `dev-${id}`, name: id, type, speed: null, poe: 'none', mac: null, notes: '', sortOrder: 0, untaggedVlanId,
 });
-const link = (portAId: string, portBId: string, ssidId: string | null = null): Link => ({ id: 'l', portAId, portBId, cableType: null, ssidId });
+const link = (portAId: string, portBId: string, ssidId: string | null = null): Link => ({ id: 'l', portAId, portBId, cableType: null, ssidId, lineShape: null });
 
 function lookup(ports: Port[], tagged: [port: string, vlan: string][] = [], broadcastBy: string[] = []) {
   const data: NetworkData = {
     canvases: [], positions: [], zones: [], links: [], ports,
-    devices: ports.map((p) => ({ id: p.deviceId, name: p.deviceId, type: 'other', notes: '', firmware: '', vendor: '', model: '', hostId: null, servicePort: null, domain: '', access: null, publishedViaId: null })),
+    devices: ports.map((p) => ({ id: p.deviceId, name: p.deviceId, type: 'other', notes: '', firmware: '', vendor: '', model: '', layer: null, hostId: null, servicePort: null, domain: '', access: null, publishedViaId: null })),
     vlans: [10, 20, 30].map((vid) => ({ id: `v${vid}`, vid, name: `Net ${vid}`, color: '#123456' })),
     portTaggedVlans: tagged.map(([portId, vlanId], i) => ({ id: `t${i}`, portId, vlanId })),
     ssids: [{ id: 'iot', name: 'IoT', vlanId: 'v20', band: '2.4 GHz' }],

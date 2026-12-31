@@ -12,7 +12,7 @@ const assign = (deviceId: string, address: string | null, type: IpAssignment['ty
 function network(subnets: Subnet[], pools: Pool[] = [], ipAssignments: IpAssignment[] = []): NetworkData {
   return {
     canvases: [], positions: [], zones: [], ports: [], links: [], vlans: [], portTaggedVlans: [], ssids: [], ssidAccessPoints: [],
-    devices: ['a', 'b'].map((id) => ({ id, name: id.toUpperCase(), type: 'pc', notes: '', firmware: '', vendor: '', model: '', hostId: null, servicePort: null, domain: '', access: null, publishedViaId: null })),
+    devices: ['a', 'b'].map((id) => ({ id, name: id.toUpperCase(), type: 'pc', notes: '', firmware: '', vendor: '', model: '', layer: null, hostId: null, servicePort: null, domain: '', access: null, publishedViaId: null })),
     subnets, pools, ipAssignments,
   };
 }

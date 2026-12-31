@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import type { NetworkData } from './model.ts';
 import { searchDevices } from './search.ts';
 
-const device = (id: string, name: string) => ({ id, name, type: 'other' as const, notes: '', firmware: '', vendor: '', model: '', hostId: null, servicePort: null, domain: '', access: null, publishedViaId: null });
+const device = (id: string, name: string) => ({ id, name, type: 'other' as const, notes: '', firmware: '', vendor: '', model: '', layer: null, hostId: null, servicePort: null, domain: '', access: null, publishedViaId: null });
 const port = (id: string, deviceId: string, mac: string | null) => ({
   id, deviceId, name: id, type: 'RJ45' as const, speed: null, poe: 'none' as const, mac, notes: '', sortOrder: 0, untaggedVlanId: null,
 });

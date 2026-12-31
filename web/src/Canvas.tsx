@@ -2,7 +2,7 @@ import { Background, ConnectionMode, Controls, Panel, ReactFlow, useReactFlow, t
 import { useCallback, useMemo, useRef, type DragEvent } from 'react';
 import type { Operation } from '../../shared/model.ts';
 import { connectionProblem, hostingProblem, publishEnds, withInternetPoint } from '../../shared/rules.ts';
-import { CableEdge } from './CableEdge.tsx';
+import { LinkLine } from './LinkLine.tsx';
 import { DeviceNode } from './DeviceNode.tsx';
 import { addAddress, dropSsid, dropVlan } from './assign.ts';
 import { dragId, dragKind, dropTarget, highlight } from './drag.ts';
@@ -13,7 +13,7 @@ import { ZoneNode } from './ZoneNode.tsx';
 type CanvasNode = DeviceNodeType | ZoneNodeType;
 
 const nodeTypes = { device: DeviceNode, zone: ZoneNode };
-const edgeTypes = { cable: CableEdge };
+const edgeTypes = { link: LinkLine };
 const FIT_VIEW = { maxZoom: 1, padding: '60px' } as const;
 
 /** The two devices of a "runs on" line, whichever end it was dragged from. Null for other connections. */
@@ -97,7 +97,7 @@ export function Canvas() {
     const newPorts = withInternetPoint(data).ports.filter((port) => [sourceHandle, targetHandle].includes(port.id) && !data.ports.includes(port));
     void commit([
       ...newPorts.map((row): Operation => ({ op: 'insert', table: 'ports', row })),
-      { op: 'insert', table: 'links', row: { id: newId(), portAId: sourceHandle, portBId: targetHandle, cableType: null, ssidId: null } },
+      { op: 'insert', table: 'links', row: { id: newId(), portAId: sourceHandle, portBId: targetHandle, cableType: null, ssidId: null, lineShape: null } },
     ]);
   }
 

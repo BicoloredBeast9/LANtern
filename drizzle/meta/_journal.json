@@ -71,6 +71,20 @@
       "when": 1798544089254,
       "tag": "0009_device_vendor_model",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798547483954,
+      "tag": "0010_link_line_shape",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798557208580,
+      "tag": "0011_device_layer",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react';
 import { create } from 'zustand';
 import { displayName } from '../../shared/model.ts';
-import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, ImportResponse, NetworkData, Operation, Port, StateResponse, Zone } from '../../shared/model.ts';
+import type { ChangeRequest, ChangeResponse, Device, DeviceTemplate, ImportResponse, Layer, LineShape, NetworkData, Operation, Port, StateResponse, Zone } from '../../shared/model.ts';
 import { isInternet, isService, isSoftware, linksOfPorts, mediumOf, withInternetPoint, type Medium } from '../../shared/rules.ts';
 import { compareAssignments, findIpProblems } from '../../shared/ip.ts';
 import { flowClass, flowDistances } from '../../shared/flow.ts';
@@ -13,7 +13,7 @@ import type { VlanAssignment } from './AssignVlanDialog.tsx';
 export type Side = 'left' | 'right' | 'top' | 'bottom';
 export type DeviceNode = Node<{ device: Device; ports: Port[]; sides: Record<string, Side>; connected: string[]; vlans: Record<string, PortVlans>; addresses: string[]; problems: string[]; foundPorts: string[]; hosted: string }, 'device'>;
 export type ZoneNode = Node<{ zone: Zone; name: string; color: string }, 'zone'>;
-export type LinkEdge = Edge<{ medium: Medium; problems: string[]; step?: boolean }>;
+export type LinkEdge = Edge<{ medium: Medium; problems: string[]; shape?: LineShape }>;
 
 type Operations = ChangeRequest['operations'];
 
@@ -71,8 +71,6 @@ interface AppState {
   redoStack: Operations[];
 }
 
-/** The layers of the canvas that can be hidden. */
-export type Layer = 'hardware' | 'software' | 'public';
 
 const LAYER_STATE = { hardware: 'showHardware', software: 'showSoftware', public: 'showPublic' } as const;
 const layerOf = (type: Device['type']): Layer => type === 'tunnel' ? 'public' : isSoftware(type) ? 'software' : 'hardware';
@@ -260,11 +258,14 @@ function offsetFromGlobe(data: NetworkData, globeId: string, deviceIds: string[]
 }
 
 /** Rebuilds the canvas from the saved data, keeping what only the canvas knows, such as the selection. */
+/** How far to the right another tile has to be before there is room for a cable between the two. */
+const TILE_CLEAR = 240;
+
 function syncGraph() {
   const { data, nodes, edges, openPortId, addPortsTo, pending, showSoftware, showPublic } = get();
-  // The internet is where public access starts, so it also stays for that layer.
-  const isHidden = (type: Device['type']) => !get()[LAYER_STATE[layerOf(type)]] && !(type === 'internet' && showPublic);
-  const hiddenIds = new Set(data?.devices.filter((device) => isHidden(device.type)).map((device) => device.id));
+  // The internet is where public access starts, so unless it was put in one layer it also stays for that one.
+  const isHidden = ({ type, layer }: Device) => !get()[LAYER_STATE[layer ?? layerOf(type)]] && !(type === 'internet' && !layer && showPublic);
+  const hiddenIds = new Set(data?.devices.filter(isHidden).map((device) => device.id));
   if (!data) return;
   const vlanFilter = data.vlans.some((vlan) => vlan.id === get().vlanFilter) ? get().vlanFilter : null;
   const vlanLookup = createVlanLookup(data);
@@ -315,7 +316,9 @@ function syncGraph() {
       const sides: Record<string, Side> = {};
       for (const port of ports) {
         const others = neighbours.get(port.id) ?? [];
-        const toLeft = others.filter((id) => middleOf(id) < middleOf(device.id)).length;
+        // A cable only leaves on the right if the other tile is clear of this one there. Tiles that stand above
+        // each other use the left side at both ends, or the cable would have to cross from one side to the other.
+        const toLeft = others.filter((id) => middleOf(id) - middleOf(device.id) < (isInternet(data, id) ? 0 : TILE_CLEAR)).length;
         sides[port.id] = device.type === 'internet' ? globeSide(data, device.id) : toLeft > others.length / 2 ? 'left' : 'right';
         sideOf.set(port.id, sides[port.id]!);
       }
@@ -358,21 +361,21 @@ function syncGraph() {
       const color = (filtered ?? untagged ?? (tagged.length === 1 ? tagged[0] : undefined))?.color;
       const ssid = data.ssids.find((item) => item.id === link.ssidId)?.name;
       const text = [problems.length > 0 && '⚠', link.cableType ?? ssid].filter(Boolean).join(' ');
-      // A curve between two ports on the same side would run flat along the tiles.
-      const step = sideOf.get(a.id) === sideOf.get(b.id);
+      // Automatically: a curve, except between two ports on the same side, where it would run flat along the tiles.
+      const shape = link.lineShape ?? (sideOf.get(a.id) === sideOf.get(b.id) ? 'square' : 'curved');
       return {
         id: link.id,
         source: a.deviceId,
         sourceHandle: a.id,
         target: b.deviceId,
         targetHandle: b.id,
-        type: medium === 'cable' ? 'cable' : step ? 'smoothstep' : 'default',
+        type: 'link',
         className: [`link-${medium}`, flowClass(distances, a.deviceId, b.deviceId), problems.length > 0 && 'has-problem', ((vlanFilter && !filtered) || searchHits.length > 0) && 'dimmed'].filter(Boolean).join(' '),
         style: color ? { stroke: color } : undefined,
         label: text || undefined,
         hidden: hiddenIds.has(a.deviceId) || hiddenIds.has(b.deviceId),
         selected: !hiddenIds.has(a.deviceId) && !hiddenIds.has(b.deviceId) && (oldEdges.get(link.id)?.selected ?? false),
-        data: { medium, problems, step },
+        data: { medium, problems, shape },
       };
     }), ...data.devices.filter((device) => device.hostId).map((device): LinkEdge => ({
       id: `host-${device.id}`,
@@ -504,8 +507,8 @@ export function selectDevice(deviceId: string, portId: string | null = null) {
 export function selectDevices(deviceIds: string[], portId: string | null = null) {
   // Search results and warnings can point at something in a hidden layer.
   for (const device of get().data?.devices ?? []) {
-    // A globe also shows as part of public access.
-    if (deviceIds.includes(device.id) && !(device.type === 'internet' && get().showPublic)) setLayerShown(layerOf(device.type), true);
+    // A globe that was not put in one layer also shows as part of public access.
+    if (deviceIds.includes(device.id) && !(device.type === 'internet' && !device.layer && get().showPublic)) setLayerShown(device.layer ?? layerOf(device.type), true);
   }
   set((state) => ({
     nodes: state.nodes.map((node) => ({ ...node, selected: deviceIds.includes(node.id) })),
@@ -553,7 +556,7 @@ export async function addDevice(template: DeviceTemplate, at: { x: number; y: nu
 
   const deviceId = newId();
   const saved = await commit([
-    { op: 'insert', table: 'devices', row: { id: deviceId, name, type: template.type, notes: template.notes, firmware: '', vendor: '', model: '', servicePort: null, domain: '', access: null, publishedViaId: null, hostId: null } },
+    { op: 'insert', table: 'devices', row: { id: deviceId, name, type: template.type, notes: template.notes, firmware: '', vendor: '', model: '', layer: null, servicePort: null, domain: '', access: null, publishedViaId: null, hostId: null } },
     { op: 'insert', table: 'positions', row: { id: newId(), canvasId: data.canvases[0]!.id, deviceId, x, y } },
     ...template.ports.map((port, sortOrder): Operation => ({
       op: 'insert',
@@ -630,7 +633,7 @@ export async function addSoftware(hostId: string, type: Device['type']) {
 
   const deviceId = newId();
   const saved = await commit([
-    { op: 'insert', table: 'devices', row: { id: deviceId, name, type, notes: '', firmware: '', vendor: '', model: '', servicePort: null, domain: '', access: null, publishedViaId: null, hostId } },
+    { op: 'insert', table: 'devices', row: { id: deviceId, name, type, notes: '', firmware: '', vendor: '', model: '', layer: null, servicePort: null, domain: '', access: null, publishedViaId: null, hostId } },
     { op: 'insert', table: 'positions', row: { id: newId(), canvasId: data.canvases[0]!.id, deviceId, x, y } },
   ]);
   if (saved) selectDevice(deviceId);

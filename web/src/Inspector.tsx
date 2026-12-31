@@ -1,7 +1,8 @@
 import {
-  ACCESS_TYPES, CABLE_TYPES, DEVICE_TYPES, displayName, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES, ZONE_PATTERNS,
+  ACCESS_TYPES, CABLE_TYPES, DEVICE_TYPES, LAYERS, LINE_SHAPES, displayName, normalizeMac, POE_MODES, PORT_SPEEDS, PORT_TYPES, ZONE_PATTERNS,
   type Device, type NetworkData, type Operation, type Port, type Zone,
 } from '../../shared/model.ts';
+import { useState } from 'react';
 import { canHavePoe, canHost, canPublishVia, isPublisher, isService, isSoftware, linksOfPorts, mediumOf } from '../../shared/rules.ts';
 import { createVlanLookup } from '../../shared/vlans.ts';
 import { DeviceAddresses } from './DeviceAddresses.tsx';
@@ -52,6 +53,7 @@ export function Inspector() {
   );
 }
 
+const LAYER_LABELS = { hardware: 'Hardware', software: 'Software', public: 'Public access' } as const;
 const PATTERN_LABELS = { none: 'None', dots: 'Dots', stripes: 'Stripes', grid: 'Grid' } as const;
 
 function ZonePanel({ zone, data }: { zone: Zone; data: NetworkData }) {
@@ -93,6 +95,7 @@ function publicLine(data: NetworkData, deviceId: string): string {
 
 function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
   const openPortId = useApp((state) => state.openPortId);
+  const [pickingType, setPickingType] = useState(false);
   const ports = data.ports.filter((port) => port.deviceId === device.id);
   const update = (changes: Partial<Omit<Device, 'id'>>) => commit([{ op: 'update', table: 'devices', id: device.id, changes }]);
 
@@ -111,6 +114,7 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
   const publishers = data.devices.filter((item) => canPublishVia(data.devices, device.id, item.id));
   // Offered where it is common. Under "Runs on", any other device can still be picked.
   const computer = ['server', 'sbc', 'pc', 'laptop', 'other'].includes(device.type);
+  const typeLabel = DEVICE_TYPE_LABELS[device.type];
 
   function changeType(type: Device['type']) {
     const host = data.devices.find((item) => item.id === device.hostId);
@@ -126,12 +130,24 @@ function DevicePanel({ device, data }: { device: Device; data: NetworkData }) {
 
   return (
     <>
-      <h2>{group}</h2>
-      <TextField label="Name" value={device.name} required={!internet} placeholder={internet ? 'No name' : undefined} maxLength={100} onCommit={(name) => update({ name })} />
-      {!internet && (
+      <div className="panel-title">
+        <h2>{internet || typeLabel === group ? group : `${group} · ${typeLabel}`}</h2>
+        {!internet && (
+          <button type="button" className="link" aria-expanded={pickingType} onClick={() => setPickingType(!pickingType)}>
+            {pickingType ? 'Cancel' : 'Change type'}
+          </button>
+        )}
+      </div>
+      {pickingType && (
         <SelectField label="Type" value={device.type} options={DEVICE_TYPES.filter((type) => type !== 'internet')} labels={DEVICE_TYPE_LABELS}
-          onChange={(type) => type && changeType(type)} />
+          onChange={(type) => { if (type) changeType(type); setPickingType(false); }} />
       )}
+      <TextField label="Name" value={device.name} required={!internet} placeholder={internet ? 'No name' : undefined} maxLength={100} onCommit={(name) => update({ name })} />
+      {internet && (
+        <SelectField label="Layer" value={device.layer} options={LAYERS} emptyLabel="Automatic" labels={LAYER_LABELS}
+          onChange={(layer) => void update({ layer })} />
+      )}
+      {internet && <p className="hint">{device.layer ? 'The globe is hidden together with this layer.' : 'The globe shows with Hardware and with Public access.'}</p>}
       {group === 'Device' && <TextField label="Manufacturer" value={device.vendor} maxLength={100} onCommit={(vendor) => update({ vendor })} />}
       {group === 'Device' && <TextField label="Model" value={device.model} maxLength={100} onCommit={(model) => update({ model })} />}
       {group === 'Device' && <TextField label="Firmware version" value={device.firmware} maxLength={100} onCommit={(firmware) => update({ firmware })} />}
@@ -306,6 +322,9 @@ function LinkPanel({ linkId, data }: { linkId: string; data: NetworkData }) {
       ) : (
         <p className="hint">Virtual connections have no cable type.</p>
       )}
+      <SelectField label="Line shape" value={link.lineShape} options={LINE_SHAPES} emptyLabel="Automatic"
+        labels={{ curved: 'Curved', square: 'Right angles', straight: 'Straight' }}
+        onChange={(lineShape) => void commit([{ op: 'update', table: 'links', id: linkId, changes: { lineShape } }])} />
       {problems.length > 0 && (
         <div className="warning" role="status">
           {problems.map((problem) => <p key={problem}>{problem}</p>)}

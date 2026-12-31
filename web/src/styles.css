@@ -27,6 +27,8 @@ ul { padding: 0; list-style: none; }
 h1 { font-size: 16px; }
 h2 { font-size: 15px; overflow-wrap: anywhere; }
 h3 { font-size: 14px; }
+.panel-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.panel-title button.link { font-size: 13px; }
 .icon { flex: none; }
 .hint { color: var(--muted); font-size: 13px; }
 .inline-error { color: var(--danger); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -462,7 +462,7 @@ describe('migrations', () => {
     const migrated = openDatabase({ dataDir: oldData, migrationsDir: 'drizzle' });
     const { data } = readState(migrated);
     migrated.$client.close();
-    expect(data.links).toEqual([{ id: 'l', portAId: 'a1', portBId: 'b1', cableType: 'Cat6', ssidId: null }]);
+    expect(data.links).toEqual([{ id: 'l', portAId: 'a1', portBId: 'b1', cableType: 'Cat6', ssidId: null, lineShape: null }]);
     expect(data.ports).toHaveLength(2);
     expect(data.ports[0]).toMatchObject({ speed: '1G', untaggedVlanId: null });
     expect(fs.readdirSync(path.join(oldData, 'backups'))).toHaveLength(1);
@@ -490,7 +490,7 @@ describe('migrations', () => {
     db = openDatabase({ dataDir: dir, migrationsDir: addMigration('ALTER TABLE devices ADD extra text;') });
     expect(backups()).toHaveLength(1);
     const copy = new Database(path.join(dir, 'backups', backups()[0]!), { readonly: true });
-    expect(copy.prepare('SELECT * FROM devices').all()).toEqual([{ id: 'a', name: 'a', type: 'other', notes: '', firmware: '', vendor: '', model: '', host_id: null, service_port: null, domain: '', access: null, published_via_id: null }]);
+    expect(copy.prepare('SELECT * FROM devices').all()).toEqual([{ id: 'a', name: 'a', type: 'other', notes: '', firmware: '', vendor: '', model: '', host_id: null, service_port: null, domain: '', access: null, published_via_id: null, layer: null }]);
     copy.close();
   });
 
